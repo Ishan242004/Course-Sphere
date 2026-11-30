@@ -11,8 +11,10 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from CourseSphere.otp_service import clear_otp_session, send_otp, verify_otp
 from Student.models import Cart, Enrollment, OrderItem
+from .course_materials import emit_course_material_messages, emit_form_error_messages
 from .forms import (
     ForgotPasswordEmailForm,
+    InstructorCourseContentForm,
     InstructorCourseForm,
     InstructorLoginForm,
     InstructorProfileForm,
@@ -20,7 +22,7 @@ from .forms import (
     OTPVerifyForm,
     ResetPasswordForm,
 )
-from .models import Course, Instructor
+from .models import Course, CourseContent, Instructor
 
 
 def instructor_required(view_func):
@@ -140,11 +142,12 @@ def instructor_dashboard(request):
     unique_students = active_enrollments.values('student_id').distinct().count()
     recent_enrollments = active_enrollments.select_related('student__user', 'course').order_by('-enrolled_at')[:5]
 
-    total_revenue = (
+    raw_total_revenue = (
         OrderItem.objects.filter(course__instructor=instructor, order__status='PAID')
         .aggregate(total=Sum('price'))['total']
         or Decimal('0.00')
     )
+    total_revenue = Decimal(str(raw_total_revenue)).quantize(Decimal('0.01'))
 
     category_rows = list(
         Course.objects.filter(instructor=instructor)
@@ -252,16 +255,18 @@ def instructor_course_detail(request, course_id):
         .select_related('student__user', 'order')
         .order_by('-enrolled_at')
     )
-    course_revenue = (
+    raw_course_revenue = (
         OrderItem.objects.filter(course=course, order__status='PAID')
         .aggregate(total=Sum('price'))['total']
         or Decimal('0.00')
     )
+    course_revenue = Decimal(str(raw_course_revenue)).quantize(Decimal('0.01'))
 
     return render(request, 'Instructor/course_detail.html', {
         'instructor': instructor,
         'course': course,
         'enrollments': enrollments,
+        'contents': course.contents.all(),
         'total_enrollments_count': course.enrollments.count(),
         'course_revenue': course_revenue,
     })
@@ -269,17 +274,20 @@ def instructor_course_detail(request, course_id):
 
 @instructor_required
 def instructor_add_course(request):
-    """Create a new course automatically assigned to the logged-in instructor."""
+    """Create a new course (with optional notes & video URL) for the logged-in instructor."""
     instructor = request.user.instructor_profile
     if request.method == 'POST':
         form = InstructorCourseForm(request.POST, request.FILES)
         if form.is_valid():
-            course = form.save(commit=False)
-            course.instructor = instructor
-            course.save()
+            with transaction.atomic():
+                course = form.save(commit=False)
+                course.instructor = instructor
+                course.save()
+                form.save_materials(course)
             messages.success(request, f"Course '{course.course_title}' has been created!")
+            emit_course_material_messages(request, form.material_summary)
             return redirect('instructor:instructor_courses')
-        messages.error(request, "Please correct the errors in the course form below.")
+        emit_form_error_messages(request, form, "Please correct the errors in the course form below.")
     else:
         form = InstructorCourseForm()
 
@@ -287,7 +295,7 @@ def instructor_add_course(request):
         'instructor': instructor,
         'form': form,
         'action_title': 'Add New Course',
-        'subtitle': 'Publish a new course directly under your faculty profile.',
+        'subtitle': 'Publish a new course with duration, cover media, notes, and video lessons.',
         'button_text': 'Create Course',
     })
 
@@ -301,14 +309,17 @@ def instructor_edit_course(request, course_id):
     if request.method == 'POST':
         form = InstructorCourseForm(request.POST, request.FILES, instance=course)
         if form.is_valid():
-            updated = form.save(commit=False)
-            updated.instructor = instructor
-            if request.POST.get('remove_course_image') and 'course_image' not in request.FILES:
-                updated.course_image = None
-            updated.save()
+            with transaction.atomic():
+                updated = form.save(commit=False)
+                updated.instructor = instructor
+                if request.POST.get('remove_course_image') and 'course_image' not in request.FILES:
+                    updated.course_image = None
+                updated.save()
+                form.save_materials(updated)
             messages.success(request, f"Course '{updated.course_title}' has been updated!")
+            emit_course_material_messages(request, form.material_summary)
             return redirect('instructor:instructor_courses')
-        messages.error(request, "Please correct the errors in the form below.")
+        emit_form_error_messages(request, form, "Please correct the errors in the form below.")
     else:
         form = InstructorCourseForm(instance=course)
 
@@ -317,9 +328,112 @@ def instructor_edit_course(request, course_id):
         'course': course,
         'form': form,
         'action_title': f"Edit Course: {course.course_title}",
-        'subtitle': 'Update pricing, status, category, media, or course description.',
+        'subtitle': 'Update pricing, duration, status, category, media, or add new learning materials.',
         'button_text': 'Save Changes',
     })
+
+
+def _handle_instructor_content_form(request, instructor, *, initial_course=None, instance=None):
+    """Shared handler for adding or editing CourseContent strictly on instructor-owned courses."""
+    owned_courses = Course.objects.filter(instructor=instructor).order_by('-created_date')
+    if request.method == 'POST':
+        form = InstructorCourseContentForm(
+            request.POST,
+            request.FILES,
+            instructor=instructor,
+            initial_course=initial_course,
+            instance=instance,
+        )
+        if form.is_valid():
+            target_course = form.cleaned_data['course']
+            if target_course.instructor_id != instructor.id:
+                messages.error(request, "You can only modify learning materials on your own courses.")
+                return redirect('instructor:instructor_courses')
+            items = form.save_contents()
+            if instance is None:
+                messages.success(request, f"Content '{items[0].title}' added to '{target_course.course_title}'.")
+            else:
+                messages.success(request, f"Learning material '{items[0].title}' updated successfully.")
+            emit_course_material_messages(request, form.material_summary)
+            return redirect('instructor:course_detail', course_id=target_course.id)
+
+        raw_posted_course = (request.POST.get('course') or '').strip()
+        if raw_posted_course.isdigit() and Course.objects.filter(id=int(raw_posted_course)).exclude(instructor=instructor).exists():
+            messages.error(request, "You can only add content to your own courses.")
+        else:
+            emit_form_error_messages(request, form, "Please correct the errors in the learning material form below.")
+    else:
+        form = InstructorCourseContentForm(
+            instructor=instructor,
+            initial_course=initial_course,
+            instance=instance,
+        )
+
+    course_context = instance.course if instance is not None else initial_course
+    back_url = (
+        reverse('instructor:course_detail', args=[course_context.id])
+        if course_context
+        else reverse('instructor:instructor_courses')
+    )
+    back_label = f"Back to {course_context.course_title}" if course_context else "Back to My Courses"
+    return render(request, 'Instructor/course_form.html', {
+        'instructor': instructor,
+        'course': course_context,
+        'content_item': instance,
+        'form': form,
+        'form_mode': 'content',
+        'is_edit_content': instance is not None,
+        'has_courses': owned_courses.exists(),
+        'action_title': f"Edit Learning Material: {instance.title}" if instance else 'Add Learning Materials & Video',
+        'subtitle': 'Upload PDF, DOC, or DOCX study notes and attach a YouTube/video lesson URL.',
+        'button_text': 'Save Material Changes' if instance else 'Save Materials',
+        'back_url': back_url,
+        'back_label': back_label,
+    })
+
+
+@instructor_required
+def instructor_add_course_content(request, course_id=None):
+    """Add PDF/DOC/DOCX notes and/or video URLs strictly to a course owned by the instructor."""
+    instructor = request.user.instructor_profile
+    initial_course = None
+    if course_id is not None:
+        initial_course = get_object_or_404(Course, id=course_id, instructor=instructor)
+    elif request.GET.get('course'):
+        raw_course_id = request.GET.get('course', '').strip()
+        try:
+            parsed_id = int(raw_course_id)
+        except (TypeError, ValueError):
+            parsed_id = None
+        if parsed_id is not None:
+            initial_course = Course.objects.filter(id=parsed_id, instructor=instructor).first()
+        if initial_course is None:
+            messages.error(request, "You can only add content to your own courses.")
+
+    return _handle_instructor_content_form(request, instructor, initial_course=initial_course)
+
+
+@instructor_required
+def instructor_edit_course_content(request, content_id):
+    """Edit learning material strictly belonging to a course owned by the logged-in instructor."""
+    instructor = request.user.instructor_profile
+    content = get_object_or_404(CourseContent.objects.select_related('course'), id=content_id, course__instructor=instructor)
+    return _handle_instructor_content_form(request, instructor, instance=content)
+
+
+@instructor_required
+def instructor_delete_course_content(request, content_id):
+    """Delete a learning material item strictly belonging to the logged-in instructor's course."""
+    instructor = request.user.instructor_profile
+    content = get_object_or_404(CourseContent.objects.select_related('course'), id=content_id, course__instructor=instructor)
+    course_id = content.course_id
+    if request.method == 'POST':
+        title = content.title
+        content.delete()
+        messages.success(request, f"Learning material '{title}' has been deleted.")
+    else:
+        messages.warning(request, "Please confirm material deletion from the course page.")
+    return redirect('instructor:course_detail', course_id=course_id)
 
 
 @instructor_required

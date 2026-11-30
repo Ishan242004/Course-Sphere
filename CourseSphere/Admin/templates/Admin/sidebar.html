@@ -44,7 +44,13 @@
                 </a>
             </li>
             <li>
-                <a href="{% url 'admin_portal:course_list' %}" class="nav-link {% if url_name == 'course_list' or url_name == 'edit_course' %}active{% endif %}">
+                <a href="{% url 'admin_portal:add_course_content' %}" class="nav-link {% if url_name == 'add_course_content' or url_name == 'add_course_content_for_course' or url_name == 'edit_course_content' %}active{% endif %}">
+                    <i class="bi bi-file-earmark-arrow-up-fill"></i>
+                    <span>Add Content</span>
+                </a>
+            </li>
+            <li>
+                <a href="{% url 'admin_portal:course_list' %}" class="nav-link {% if url_name == 'course_list' or url_name == 'course_detail' or url_name == 'edit_course' %}active{% endif %}">
                     <i class="bi bi-journal-text"></i>
                     <span>All Courses</span>
                 </a>

@@ -11,6 +11,7 @@ urlpatterns = [
     # Courses
     path('courses/', views.course_list, name='course_list'),
     path('courses/<int:course_id>/', views.course_detail, name='course_detail'),
+    path('content/<int:content_id>/download/', views.download_course_content, name='download_course_content'),
     path('course-list/', views.course_list, name='student_course_list'),
     path('course-detail/<int:course_id>/', views.course_detail, name='student_course_detail'),
     # Cart, Coupons, Checkout & Orders

@@ -20,7 +20,7 @@
                     {{ total_receipts }} Receipt{{ total_receipts|pluralize }}
                 </span>
                 <span class="badge" style="background: var(--cs-primary-light); color: var(--cs-primary); border: 1px solid var(--cs-primary-border); font-size: 0.82rem; padding: 0.35rem 0.75rem; border-radius: 9999px; font-family: var(--font-mono);">
-                    Paid Revenue: ₹{{ paid_revenue }}
+                    Paid Revenue: ₹{{ paid_revenue|floatformat:2 }}
                 </span>
             </div>
             <p class="mb-0" style="color: var(--cs-text-muted);">Audit Razorpay &amp; manual course orders, issue receipts, update status, or delete records.</p>

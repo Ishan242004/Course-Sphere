@@ -330,10 +330,12 @@ class InstructorDashboardAndCourseTests(TestCase):
 
         # Other instructor's course is NEVER exposed on dashboard or My Courses
         self.assertNotContains(res, "Secret Instructor B Figma Lab")
-        courses_res = self.client.get(self.courses_url)
+        self.assertNotContains(res, "{{")
+        courses_res = self.client.get(self.courses_url, {'category': 'Backend', 'status': 'Published'})
         self.assertEqual(courses_res.status_code, 200)
         self.assertContains(courses_res, "Django Production Systems")
         self.assertNotContains(courses_res, "Secret Instructor B Figma Lab")
+        self.assertNotContains(courses_res, "{{")
 
     def test_instructor_course_crud_and_cross_instructor_isolation(self):
         self.client.login(username='prof_ananya', password='Password123')
@@ -647,8 +649,8 @@ class CourseContentModelTests(TestCase):
             bad_ext_content.full_clean()
         self.assertIn('notes_file', ctx.exception.message_dict)
 
-        # Oversized notes file (> 20 MB)
-        oversized_file = SimpleUploadedFile('huge_notes.pdf', b'x' * (20 * 1024 * 1024 + 1), content_type='application/pdf')
+        # Oversized notes file (> 10 MB)
+        oversized_file = SimpleUploadedFile('huge_notes.pdf', b'%PDF-1.4\n' + b'x' * (10 * 1024 * 1024), content_type='application/pdf')
         oversized_content = CourseContent(
             course=self.course,
             title='Valid Size Check',
@@ -659,7 +661,7 @@ class CourseContentModelTests(TestCase):
         self.assertIn('notes_file', ctx.exception.message_dict)
 
     def test_valid_notes_file_upload_in_temp_media_root(self):
-        """A valid PDF notes upload passes full_clean() and saves cleanly inside MEDIA_ROOT."""
+        """Valid PDF, DOC, and DOCX uploads pass full_clean() and expose metadata helpers cleanly."""
         with tempfile.TemporaryDirectory() as tmp_media:
             with override_settings(MEDIA_ROOT=tmp_media):
                 pdf_file = SimpleUploadedFile(
@@ -667,17 +669,35 @@ class CourseContentModelTests(TestCase):
                     b'%PDF-1.4\n%Valid test PDF bytes\n',
                     content_type='application/pdf',
                 )
-                content = CourseContent(
-                    course=self.course,
-                    title='Module 3: Lecture Notes',
-                    description='Downloadable PDF handout.',
-                    notes_file=pdf_file,
+                doc_file = SimpleUploadedFile(
+                    'handout.doc',
+                    b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1Valid DOC',
+                    content_type='application/msword',
                 )
-                content.full_clean()
-                content.save()
+                docx_file = SimpleUploadedFile(
+                    'lab.docx',
+                    b'PK\x03\x04Valid DOCX',
+                    content_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                )
 
-                self.assertEqual(self.course.contents.count(), 1)
-                self.assertTrue(content.notes_file.name.startswith('courses/notes/'))
+                c_pdf = CourseContent(course=self.course, title='Module 3: PDF Notes', notes_file=pdf_file)
+                c_doc = CourseContent(course=self.course, title='Module 4: DOC Notes', notes_file=doc_file)
+                c_docx = CourseContent(
+                    course=self.course,
+                    title='Module 5: DOCX + Video',
+                    notes_file=docx_file,
+                    video_url='https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+                )
+                for obj in (c_pdf, c_doc, c_docx):
+                    obj.full_clean()
+                    obj.save()
+
+                self.assertEqual(self.course.contents.count(), 3)
+                self.assertTrue(c_pdf.notes_file.name.startswith('courses/notes/'))
+                self.assertEqual(c_pdf.file_type_label, 'PDF Document')
+                self.assertEqual(c_doc.file_type_label, 'Word Document (.DOC)')
+                self.assertEqual(c_docx.file_type_label, 'Word Document (.DOCX)')
+                self.assertEqual(c_docx.youtube_embed_url, 'https://www.youtube.com/embed/dQw4w9WgXcQ?rel=0')
 
     def test_deleting_course_cascades_to_course_contents(self):
         """Deleting the parent Course removes its dependent CourseContent rows."""
@@ -701,6 +721,321 @@ class CourseContentModelTests(TestCase):
         course_admin = admin.site._registry[Course]
         self.assertIsInstance(course_admin, CourseAdmin)
         self.assertIn(CourseContentInline, course_admin.inlines)
+
+
+class CompleteCourseCreationAndLearningMaterialsTests(TestCase):
+    """End-to-end tests for Instructor course+materials creation, editing, security, and Student playback/download."""
+
+    def setUp(self):
+        self.client = Client()
+
+        self.user_a = User.objects.create_user(
+            username='mat_prof_a',
+            email='mat_a@coursesphere.com',
+            first_name='Kabir',
+            last_name='Nair',
+            password='Password123',
+        )
+        self.instructor_a = Instructor.objects.create(
+            user=self.user_a,
+            phone='9876500111',
+            specialization='Full-Stack Python',
+        )
+
+        self.user_b = User.objects.create_user(
+            username='mat_prof_b',
+            email='mat_b@coursesphere.com',
+            first_name='Meera',
+            last_name='Iyer',
+            password='Password123',
+        )
+        self.instructor_b = Instructor.objects.create(
+            user=self.user_b,
+            phone='9876500222',
+            specialization='Cybersecurity',
+        )
+
+        self.stu_enrolled_user = User.objects.create_user(
+            username='stu_enrolled',
+            email='stu_enr@example.com',
+            password='Password123',
+        )
+        self.stu_enrolled = Student.objects.create(user=self.stu_enrolled_user, phone='9111111111', roll_number='STU-M1')
+
+        self.stu_unenrolled_user = User.objects.create_user(
+            username='stu_unenrolled',
+            email='stu_unenr@example.com',
+            password='Password123',
+        )
+        self.stu_unenrolled = Student.objects.create(user=self.stu_unenrolled_user, phone='9222222222', roll_number='STU-M2')
+
+        self.course_b = Course.objects.create(
+            course_title='Instructor B Confidential Course',
+            category='Security',
+            duration='6 Weeks',
+            price=Decimal('599.00'),
+            status='Published',
+            description='Owned strictly by Instructor B for isolation tests.',
+            instructor=self.instructor_b,
+        )
+        self.content_b = CourseContent.objects.create(
+            course=self.course_b,
+            title='Instructor B Video Lesson',
+            video_url='https://www.youtube.com/watch?v=9bZkp7q19f0',
+        )
+
+    def test_instructor_creates_course_with_notes_and_youtube_url_and_manages_materials(self):
+        self.client.login(username='mat_prof_a', password='Password123')
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                pdf_file = SimpleUploadedFile(
+                    'course_handbook.pdf',
+                    b'%PDF-1.4\n%Instructor course handbook PDF\n',
+                    content_type='application/pdf',
+                )
+                docx_file = SimpleUploadedFile(
+                    'exercise_workbook.docx',
+                    b'PK\x03\x04Exercise workbook DOCX bytes',
+                    content_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                )
+                create_res = self.client.post(
+                    reverse('instructor:add_course'),
+                    {
+                        'course_title': 'Django Systems Engineering',
+                        'category': 'Backend',
+                        'duration': '8 Weeks · 24 Hours',
+                        'price': '399.00',
+                        'status': 'Published',
+                        'description': 'Master scalable backend systems with Django and PostgreSQL.',
+                        'material_title': 'Module 1: Setup & Architecture',
+                        'material_description': 'Starter PDF guide, exercises, and intro video.',
+                        'notes_file': [pdf_file, docx_file],
+                        'video_url': 'https://youtu.be/kJQP7kiw5Fk',
+                    },
+                    follow=True,
+                )
+                self.assertRedirects(create_res, reverse('instructor:instructor_courses'))
+                self.assertContains(create_res, "has been created!")
+                self.assertContains(create_res, "2 learning material files uploaded successfully.")
+                self.assertContains(create_res, "Course video URL added successfully.")
+
+                course = Course.objects.get(course_title='Django Systems Engineering')
+                self.assertEqual(course.instructor, self.instructor_a)
+                self.assertEqual(course.duration, '8 Weeks · 24 Hours')
+                self.assertEqual(course.contents.count(), 2)
+
+                # Add extra DOC notes + YouTube video to existing course
+                doc_file = SimpleUploadedFile(
+                    'extra_reading.doc',
+                    b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1Legacy Word reading notes',
+                    content_type='application/msword',
+                )
+                add_more_res = self.client.post(
+                    reverse('instructor:add_course_content_for_course', args=[course.id]),
+                    {
+                        'course': course.id,
+                        'title': 'Module 2: Async Workers & Signals',
+                        'description': 'Deep dive DOC reading and lecture video.',
+                        'notes_file': doc_file,
+                        'video_url': 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+                    },
+                    follow=True,
+                )
+                self.assertRedirects(add_more_res, reverse('instructor:course_detail', args=[course.id]))
+                self.assertContains(add_more_res, 'Module 2: Async Workers &amp; Signals')
+                self.assertContains(add_more_res, 'https://www.youtube.com/embed/dQw4w9WgXcQ?rel=0')
+                self.assertContains(add_more_res, 'Word Document (.DOC)')
+                self.assertEqual(course.contents.count(), 3)
+
+                # Instructor edits own material preserving file
+                mod2 = course.contents.get(title='Module 2: Async Workers & Signals')
+                edit_res = self.client.post(
+                    reverse('instructor:edit_course_content', args=[mod2.id]),
+                    {
+                        'course': course.id,
+                        'title': 'Module 2: Async Workers Revised',
+                        'description': 'Revised overview.',
+                        'video_url': 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+                    },
+                    follow=True,
+                )
+                self.assertRedirects(edit_res, reverse('instructor:course_detail', args=[course.id]))
+                mod2.refresh_from_db()
+                self.assertEqual(mod2.title, 'Module 2: Async Workers Revised')
+                self.assertTrue(bool(mod2.notes_file))
+
+                # Instructor deletes one material cleanly
+                first_item = course.contents.first()
+                del_res = self.client.post(
+                    reverse('instructor:delete_course_content', args=[first_item.id]),
+                    follow=True,
+                )
+                self.assertRedirects(del_res, reverse('instructor:course_detail', args=[course.id]))
+                self.assertEqual(course.contents.count(), 2)
+
+    def test_validation_rejects_bad_extensions_spoofed_headers_oversized_files_and_unsafe_urls(self):
+        self.client.login(username='mat_prof_a', password='Password123')
+        course = Course.objects.create(
+            course_title='Validation Target Course',
+            category='Programming',
+            price=Decimal('199.00'),
+            status='Published',
+            description='Course used to test form validations thoroughly.',
+            instructor=self.instructor_a,
+        )
+        add_url = reverse('instructor:add_course_content')
+
+        # 1. Invalid extensions
+        for filename in ['script.exe', 'plain.txt', 'archive.zip']:
+            bad_file = SimpleUploadedFile(filename, b'not allowed bytes', content_type='application/octet-stream')
+            res = self.client.post(add_url, {'course': course.id, 'title': 'Bad Extension', 'notes_file': bad_file})
+            self.assertEqual(res.status_code, 200)
+            self.assertContains(res, "Only PDF (.pdf) and Word (.doc, .docx) files are allowed.")
+
+        # 2. Spoofed PDF/DOC/DOCX magic bytes
+        for filename, body, msg in [
+            ('fake.pdf', b'NOT_PDF', "Invalid PDF file content."),
+            ('fake.docx', b'NOT_ZIP', "Invalid Word (.docx) file content."),
+            ('fake.doc', b'NOT_OLE', "Invalid Word (.doc) file content."),
+        ]:
+            spoof = SimpleUploadedFile(filename, body)
+            res = self.client.post(add_url, {'course': course.id, 'title': 'Spoofed File', 'notes_file': spoof})
+            self.assertEqual(res.status_code, 200)
+            self.assertContains(res, msg)
+
+        # 3. Empty file
+        empty_pdf = SimpleUploadedFile('empty.pdf', b'', content_type='application/pdf')
+        empty_res = self.client.post(add_url, {'course': course.id, 'title': 'Empty File', 'notes_file': empty_pdf})
+        self.assertEqual(empty_res.status_code, 200)
+        self.assertContains(empty_res, "The submitted file is empty.")
+
+        # 4. File exceeding 10 MB
+        oversized = SimpleUploadedFile('too_big.pdf', b'%PDF-1.4\n' + b'0' * (10 * 1024 * 1024), content_type='application/pdf')
+        big_res = self.client.post(add_url, {'course': course.id, 'title': 'Oversized File', 'notes_file': oversized})
+        self.assertEqual(big_res.status_code, 200)
+        self.assertContains(big_res, "Each uploaded file size cannot exceed 10MB.")
+
+        # 5. Unsafe and invalid video URLs
+        for bad_url in [
+            'javascript:alert(1)',
+            'ftp://example.com/video.mp4',
+            'not-a-url',
+            'https://www.youtube.com/watch?v=short',
+        ]:
+            url_res = self.client.post(add_url, {'course': course.id, 'title': 'Bad Video URL', 'video_url': bad_url})
+            self.assertEqual(url_res.status_code, 200)
+            self.assertTrue(
+                b"Enter a valid video URL starting with http:// or https://." in url_res.content
+                or b"Enter a valid YouTube watch, share, or embed URL" in url_res.content
+            )
+
+        self.assertEqual(course.contents.count(), 0)
+
+    def test_cross_instructor_isolation_blocks_access_edit_delete_and_download(self):
+        self.client.login(username='mat_prof_a', password='Password123')
+
+        self.assertEqual(self.client.get(reverse('instructor:add_course_content_for_course', args=[self.course_b.id])).status_code, 404)
+        self.assertEqual(self.client.get(reverse('instructor:edit_course_content', args=[self.content_b.id])).status_code, 404)
+        self.assertEqual(self.client.post(reverse('instructor:delete_course_content', args=[self.content_b.id])).status_code, 404)
+
+        tamper_res = self.client.post(reverse('instructor:add_course_content'), {
+            'course': self.course_b.id,
+            'title': 'Tampered Injection',
+            'video_url': 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+        })
+        self.assertEqual(tamper_res.status_code, 200)
+        self.assertContains(tamper_res, "You can only add content to your own courses.")
+        self.assertEqual(self.course_b.contents.count(), 1)
+
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                b_pdf = CourseContent.objects.create(
+                    course=self.course_b,
+                    title='Instructor B Private Notes',
+                    notes_file=SimpleUploadedFile('secret.pdf', b'%PDF-1.4\n%Secret\n', content_type='application/pdf'),
+                )
+                self.assertEqual(self.client.get(reverse('student:download_course_content', args=[b_pdf.id])).status_code, 403)
+
+    def test_student_enrollment_gating_for_viewing_videos_and_downloading_notes(self):
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                course = Course.objects.create(
+                    course_title='Full Stack Mastery',
+                    category='Web Development',
+                    duration='12 Weeks',
+                    price=Decimal('499.00'),
+                    status='Published',
+                    description='Complete full-stack learning program with PDF/DOCX notes and videos.',
+                    instructor=self.instructor_a,
+                )
+                pdf_bytes = b'%PDF-1.4\n%Full Stack Handout Bytes\n'
+                docx_bytes = b'PK\x03\x04Full Stack DOCX Lab Bytes'
+                pdf_item = CourseContent.objects.create(
+                    course=course,
+                    title='Lesson 1: Architecture Slides & Video',
+                    description='Core architectural patterns.',
+                    notes_file=SimpleUploadedFile('architecture.pdf', pdf_bytes, content_type='application/pdf'),
+                    video_url='https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+                )
+                docx_item = CourseContent.objects.create(
+                    course=course,
+                    title='Lesson 2: Practice Workbook',
+                    notes_file=SimpleUploadedFile(
+                        'workbook.docx',
+                        docx_bytes,
+                        content_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                    ),
+                )
+                Enrollment.objects.create(
+                    student=self.stu_enrolled,
+                    course=course,
+                    status='Active',
+                    payment_reference='PAY-MAT-01',
+                )
+
+                detail_url = reverse('student:course_detail', args=[course.id])
+                dl_pdf_url = reverse('student:download_course_content', args=[pdf_item.id])
+                dl_docx_url = reverse('student:download_course_content', args=[docx_item.id])
+
+                # 1. Anonymous user redirected to login on download & sees locked preview on detail
+                anon_dl = self.client.get(dl_pdf_url)
+                self.assertRedirects(anon_dl, f"{reverse('student:student_login')}?next={dl_pdf_url}")
+                anon_detail = self.client.get(detail_url)
+                self.assertEqual(anon_detail.status_code, 200)
+                self.assertContains(anon_detail, '12 Weeks')
+                self.assertContains(anon_detail, 'Enroll in')
+                self.assertNotContains(anon_detail, 'https://www.youtube.com/embed/dQw4w9WgXcQ')
+                self.assertNotContains(anon_detail, dl_pdf_url)
+
+                # 2. Unenrolled student blocked (403) from download & sees locked preview only
+                self.client.login(username='stu_unenrolled', password='Password123')
+                self.assertEqual(self.client.get(dl_pdf_url).status_code, 403)
+                unenr_detail = self.client.get(detail_url)
+                self.assertNotContains(unenr_detail, 'https://www.youtube.com/embed/dQw4w9WgXcQ')
+                self.assertNotContains(unenr_detail, dl_pdf_url)
+                self.client.logout()
+
+                # 3. Enrolled student sees embedded YouTube iframe, file types, filenames, and downloads both files
+                self.client.login(username='stu_enrolled', password='Password123')
+                enr_detail = self.client.get(detail_url)
+                self.assertEqual(enr_detail.status_code, 200)
+                self.assertContains(enr_detail, 'https://www.youtube.com/embed/dQw4w9WgXcQ?rel=0')
+                self.assertContains(enr_detail, 'PDF Document')
+                self.assertContains(enr_detail, 'Word Document (.DOCX)')
+                self.assertContains(enr_detail, dl_pdf_url)
+                self.assertContains(enr_detail, dl_docx_url)
+                html_text = enr_detail.content.decode('utf-8')
+                self.assertLess(html_text.index('Enrollment Fee'), html_text.index('id="course-learning-materials"'))
+
+                pdf_dl_res = self.client.get(dl_pdf_url)
+                self.assertEqual(pdf_dl_res.status_code, 200)
+                self.assertIn('attachment;', pdf_dl_res['Content-Disposition'])
+                self.assertEqual(b''.join(pdf_dl_res.streaming_content), pdf_bytes)
+
+                docx_dl_res = self.client.get(dl_docx_url)
+                self.assertEqual(docx_dl_res.status_code, 200)
+                self.assertEqual(b''.join(docx_dl_res.streaming_content), docx_bytes)
+
 
 
 

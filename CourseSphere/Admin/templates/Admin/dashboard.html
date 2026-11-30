@@ -116,7 +116,7 @@
                                 </div>
                             </div>
                             <div class="display-5 fw-extrabold mb-1" style="color: var(--cs-text-title);">{{ stats.total_receipts }}</div>
-                            <span style="color: #10B981; font-size: 0.84rem; font-weight: 600; font-family: var(--font-mono);">₹{{ stats.total_revenue }} Paid →</span>
+                            <span style="color: #10B981; font-size: 0.84rem; font-weight: 600; font-family: var(--font-mono);">₹{{ stats.total_revenue|floatformat:2 }} Paid →</span>
                         </div>
                     </a>
                 </div>
@@ -188,8 +188,11 @@
                                 </td>
                                 <td class="text-end" style="white-space: nowrap; padding-right: 1.5rem;">
                                     <div class="d-inline-flex align-items-center gap-2">
-                                        <a href="{% url 'student:course_detail' c.id %}" target="_blank" class="glass-pill-btn" title="View Details" style="font-size: 0.82rem; width: 34px; height: 34px; padding: 0; border-radius: 9px;">
-                                            <i class="bi bi-eye"></i>
+                                        <a href="{% url 'admin_portal:course_detail' c.id %}" class="glass-pill-btn" title="Manage Materials" style="font-size: 0.82rem; width: 34px; height: 34px; padding: 0; border-radius: 9px;">
+                                            <i class="bi bi-folder2-open"></i>
+                                        </a>
+                                        <a href="{% url 'admin_portal:add_course_content_for_course' c.id %}" class="glass-pill-btn" title="Add Notes &amp; Video" style="font-size: 0.82rem; width: 34px; height: 34px; padding: 0; border-radius: 9px; color: #10B981 !important; border-color: rgba(16, 185, 129, 0.35) !important;">
+                                            <i class="bi bi-file-earmark-plus"></i>
                                         </a>
                                         <a href="{% url 'admin_portal:edit_course' c.id %}" class="glass-pill-btn" title="Edit Course" style="font-size: 0.82rem; width: 34px; height: 34px; padding: 0; border-radius: 9px; color: var(--cs-primary) !important; border-color: var(--cs-primary-border) !important;">
                                             <i class="bi bi-pencil-square"></i>

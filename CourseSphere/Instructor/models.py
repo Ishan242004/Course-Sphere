@@ -1,3 +1,4 @@
+import os
 from decimal import Decimal
 from django.db import models
 from django.contrib.auth.models import User
@@ -8,6 +9,11 @@ from django.core.validators import (
     URLValidator,
 )
 from django.core.exceptions import ValidationError
+from .course_materials import (
+    build_youtube_embed_url,
+    validate_course_video_url,
+    validate_notes_file_size,
+)
 
 
 def _validate_file_size(value, max_bytes: int, message: str):
@@ -17,10 +23,6 @@ def _validate_file_size(value, max_bytes: int, message: str):
 
 def validate_image_size(value):
     _validate_file_size(value, 5 * 1024 * 1024, "Course image file size cannot exceed 5MB.")
-
-
-def validate_notes_file_size(value):
-    _validate_file_size(value, 20 * 1024 * 1024, "Notes file size cannot exceed 20MB.")
 
 
 class Instructor(models.Model):
@@ -126,6 +128,13 @@ class Course(models.Model):
     created_date = models.DateTimeField(
         auto_now_add=True,
         verbose_name="Created Date"
+    )
+    duration = models.CharField(
+        max_length=100,
+        blank=True,
+        default='',
+        verbose_name="Course Duration",
+        help_text="Estimated course duration (e.g. 8 Weeks · 24 Hours, Self-paced)."
     )
     status = models.CharField(
         max_length=20,
@@ -243,20 +252,20 @@ class CourseContent(models.Model):
         verbose_name="Notes File",
         validators=[
             FileExtensionValidator(
-                allowed_extensions=['pdf', 'doc', 'docx', 'ppt', 'pptx', 'txt', 'md', 'zip'],
-                message="Only pdf, doc, docx, ppt, pptx, txt, md, and zip note files are allowed.",
+                allowed_extensions=['pdf', 'doc', 'docx'],
+                message="Only PDF (.pdf) and Word (.doc, .docx) files are allowed.",
             ),
             validate_notes_file_size,
         ],
-        help_text="Optional downloadable lecture notes or resource file (max 20MB).",
+        help_text="Optional downloadable lecture notes or document (PDF, DOC, DOCX — max 10MB).",
     )
     video_url = models.URLField(
         max_length=500,
         blank=True,
         default='',
         verbose_name="Video URL",
-        validators=[URLValidator(schemes=['http', 'https'], message="Enter a valid http or https video URL.")],
-        help_text="Optional video lesson URL (http/https).",
+        validators=[URLValidator(schemes=['http', 'https'], message="Enter a valid video URL starting with http:// or https://.")],
+        help_text="Optional YouTube or http/https video lesson URL.",
     )
     created_at = models.DateTimeField(
         auto_now_add=True,
@@ -268,12 +277,44 @@ class CourseContent(models.Model):
         verbose_name_plural = "Course Contents"
         ordering = ['created_at', 'id']
 
+    @property
+    def filename(self) -> str:
+        return os.path.basename(self.notes_file.name) if self.notes_file else ''
+
+    @property
+    def file_extension(self) -> str:
+        if not self.notes_file:
+            return ''
+        return os.path.splitext(self.filename)[1].lstrip('.').upper()
+
+    @property
+    def file_type_label(self) -> str:
+        labels = {
+            'PDF': 'PDF Document',
+            'DOC': 'Word Document (.DOC)',
+            'DOCX': 'Word Document (.DOCX)',
+        }
+        return labels.get(self.file_extension, self.file_extension)
+
+    @property
+    def is_pdf(self) -> bool:
+        return self.file_extension == 'PDF'
+
+    @property
+    def youtube_embed_url(self):
+        return build_youtube_embed_url(self.video_url)
+
     def clean(self):
         super().clean()
         if self.title and not self.title.strip():
             raise ValidationError({'title': "Content title cannot be empty or just whitespace."})
         if self.description and not self.description.strip():
             raise ValidationError({'description': "Description cannot contain only whitespace."})
+        if self.video_url:
+            try:
+                self.video_url = validate_course_video_url(self.video_url)
+            except ValidationError as exc:
+                raise ValidationError({'video_url': exc.messages}) from exc
         has_description = bool(self.description and self.description.strip())
         has_notes = bool(self.notes_file)
         has_video = bool(self.video_url and self.video_url.strip())

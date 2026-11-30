@@ -8,9 +8,15 @@ from django.db import transaction
 from django.db.models import Count, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from Instructor.models import Course, Instructor
-from Student.models import Enrollment, Order, Student
+from Instructor.course_materials import (
+    emit_course_material_messages,
+    emit_form_error_messages,
+    user_is_admin,
+)
+from Instructor.models import Course, CourseContent, Instructor
+from Student.models import Enrollment, Order, OrderItem, Student
 from .forms import (
+    AdminCourseContentForm,
     AdminInstructorForm,
     AdminLoginForm,
     AdminReceiptForm,
@@ -20,7 +26,7 @@ from .forms import (
 
 
 def _is_admin_user(user) -> bool:
-    return bool(user and (user.is_superuser or user.is_staff or hasattr(user, 'admin_profile')))
+    return user_is_admin(user)
 
 
 def admin_required(view_func):
@@ -75,7 +81,8 @@ def admin_logout(request):
 
 @admin_required
 def admin_dashboard(request):
-    total_revenue = Order.objects.filter(status='PAID').aggregate(total=Sum('total_amount'))['total'] or Decimal('0.00')
+    raw_revenue = Order.objects.filter(status='PAID').aggregate(total=Sum('total_amount'))['total'] or Decimal('0.00')
+    total_revenue = Decimal(str(raw_revenue)).quantize(Decimal('0.01'))
     stats = {
         'total_students': Student.objects.count(),
         'total_instructors': Instructor.objects.count(),
@@ -132,9 +139,9 @@ def add_course(request):
         if form.is_valid():
             course = form.save()
             messages.success(request, f"Course '{course.course_title}' has been successfully created!")
+            emit_course_material_messages(request, form.material_summary)
             return redirect('admin_portal:admin_dashboard')
-        else:
-            messages.error(request, "Please correct the errors in the course form below.")
+        emit_form_error_messages(request, form, "Please correct the errors in the course form below.")
     else:
         form = CourseForm()
 
@@ -146,16 +153,44 @@ def add_course(request):
 
 
 @admin_required
+def course_detail(request, course_id):
+    course = get_object_or_404(Course.objects.select_related('instructor__user'), id=course_id)
+    enrollments = (
+        Enrollment.objects.filter(course=course, status__in=Enrollment.ACTIVE_STATUSES)
+        .select_related('student__user', 'order')
+        .order_by('-enrolled_at')
+    )
+    raw_course_revenue = (
+        OrderItem.objects.filter(course=course, order__status='PAID')
+        .aggregate(total=Sum('price'))['total']
+        or Decimal('0.00')
+    )
+    course_revenue = Decimal(str(raw_course_revenue)).quantize(Decimal('0.01'))
+    return render(request, 'Admin/course_detail.html', {
+        'course': course,
+        'enrollments': enrollments,
+        'contents': course.contents.all(),
+        'total_enrollments_count': course.enrollments.count(),
+        'course_revenue': course_revenue,
+    })
+
+
+@admin_required
 def edit_course(request, course_id):
     course = get_object_or_404(Course, id=course_id)
     if request.method == 'POST':
         form = CourseForm(request.POST, request.FILES, instance=course)
         if form.is_valid():
-            course = form.save()
-            messages.success(request, f"Course '{course.course_title}' has been updated successfully!")
+            with transaction.atomic():
+                updated = form.save(commit=False)
+                if request.POST.get('remove_course_image') and 'course_image' not in request.FILES:
+                    updated.course_image = None
+                updated.save()
+                form.save_materials(updated)
+            messages.success(request, f"Course '{updated.course_title}' has been updated successfully!")
+            emit_course_material_messages(request, form.material_summary)
             return redirect('admin_portal:admin_dashboard')
-        else:
-            messages.error(request, "Please correct the errors below.")
+        emit_form_error_messages(request, form, "Please correct the errors below.")
     else:
         form = CourseForm(instance=course)
 
@@ -165,6 +200,83 @@ def edit_course(request, course_id):
         'action_title': f"Edit Course: {course.course_title}",
         'button_text': 'Save Changes',
     })
+
+
+def _handle_admin_content_form(request, *, initial_course=None, instance=None):
+    """Shared Admin handler for adding or editing learning materials on any course."""
+    all_courses = Course.objects.order_by('-created_date')
+    if request.method == 'POST':
+        form = AdminCourseContentForm(
+            request.POST,
+            request.FILES,
+            initial_course=initial_course,
+            instance=instance,
+        )
+        if form.is_valid():
+            items = form.save_contents()
+            target_course = items[0].course
+            if instance is None:
+                messages.success(request, f"Content '{items[0].title}' added to '{target_course.course_title}'.")
+            else:
+                messages.success(request, f"Learning material '{items[0].title}' updated successfully.")
+            emit_course_material_messages(request, form.material_summary)
+            return redirect('admin_portal:course_detail', course_id=target_course.id)
+        emit_form_error_messages(request, form, "Please correct the errors in the learning material form below.")
+    else:
+        form = AdminCourseContentForm(
+            initial_course=initial_course,
+            instance=instance,
+        )
+
+    course_context = instance.course if instance is not None else initial_course
+    back_url = (
+        reverse('admin_portal:course_detail', args=[course_context.id])
+        if course_context
+        else reverse('admin_portal:course_list')
+    )
+    back_label = f"Back to {course_context.course_title}" if course_context else "Back to All Courses"
+    return render(request, 'Admin/course_form.html', {
+        'form': form,
+        'course': course_context,
+        'content_item': instance,
+        'form_mode': 'content',
+        'is_edit_content': instance is not None,
+        'has_courses': all_courses.exists(),
+        'action_title': f"Edit Material: {instance.title}" if instance else 'Add Course Learning Materials',
+        'subtitle': 'Upload PDF, DOC, or DOCX study notes and attach YouTube/video lessons for any course.',
+        'button_text': 'Save Material Changes' if instance else 'Save Materials',
+        'back_url': back_url,
+        'back_label': back_label,
+    })
+
+
+@admin_required
+def add_course_content(request, course_id=None):
+    initial_course = None
+    if course_id is not None:
+        initial_course = get_object_or_404(Course, id=course_id)
+    elif request.GET.get('course'):
+        raw_course_id = request.GET.get('course', '').strip()
+        if raw_course_id.isdigit():
+            initial_course = Course.objects.filter(id=int(raw_course_id)).first()
+    return _handle_admin_content_form(request, initial_course=initial_course)
+
+
+@admin_required
+def edit_course_content(request, content_id):
+    content = get_object_or_404(CourseContent.objects.select_related('course'), id=content_id)
+    return _handle_admin_content_form(request, instance=content)
+
+
+@admin_required
+def delete_course_content(request, content_id):
+    content = get_object_or_404(CourseContent.objects.select_related('course'), id=content_id)
+    course_id = content.course_id
+    if request.method == 'POST':
+        title = content.title
+        content.delete()
+        messages.success(request, f"Learning material '{title}' has been permanently deleted.")
+    return redirect('admin_portal:course_detail', course_id=course_id)
 
 
 @admin_required
@@ -447,7 +559,8 @@ def receipt_list(request):
         receipts = receipts.filter(payment_method=method_filter)
 
     total_receipts = receipts.count()
-    paid_revenue = Order.objects.filter(status='PAID').aggregate(total=Sum('total_amount'))['total'] or Decimal('0.00')
+    raw_paid_revenue = Order.objects.filter(status='PAID').aggregate(total=Sum('total_amount'))['total'] or Decimal('0.00')
+    paid_revenue = Decimal(str(raw_paid_revenue)).quantize(Decimal('0.01'))
     paid_count = Order.objects.filter(status='PAID').count()
     page_obj, paginator, extra_query = _paginate_queryset(request, receipts, per_page=10)
 

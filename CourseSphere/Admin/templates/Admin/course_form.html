@@ -59,12 +59,12 @@
                     <div>
                         <h1 class="display-6 fw-extrabold mb-1" style="color: var(--cs-text-title);">{{ action_title }}</h1>
                         <p class="mb-0" style="color: var(--cs-text-muted);">
-                            Configure curriculum information, pricing, media, and instructor assignment.
+                            {{ subtitle|default:"Configure curriculum details, duration, pricing, media, PDF/Word notes, and video lessons." }}
                         </p>
                     </div>
                     <div>
-                        <a href="{% url 'admin_portal:course_list' %}" class="glass-pill-btn d-inline-flex align-items-center gap-2">
-                            <i class="bi bi-arrow-left"></i> Back to Courses
+                        <a href="{% if back_url %}{{ back_url }}{% else %}{% url 'admin_portal:course_list' %}{% endif %}" class="glass-pill-btn d-inline-flex align-items-center gap-2">
+                            <i class="bi bi-arrow-left"></i> {{ back_label|default:"Back to Courses" }}
                         </a>
                     </div>
                 </div>
@@ -72,11 +72,23 @@
 
             <!-- Stepped Settings-Style Form Card -->
             <div class="cs-panel p-4 p-md-5 mb-4">
+                {% if form_mode == 'content' and not has_courses %}
+                <div class="alert alert-warning glass-alert d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3 mb-4" role="alert">
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="bi bi-info-circle-fill fs-5 text-warning"></i>
+                        <span>No courses exist yet. Create a course first before uploading learning materials.</span>
+                    </div>
+                    <a href="{% url 'admin_portal:add_course' %}" class="glass-btn-primary px-4 py-2 flex-shrink-0">
+                        <i class="bi bi-plus-circle-fill me-1"></i> Create Course
+                    </a>
+                </div>
+                {% endif %}
+
                 <form method="POST" enctype="multipart/form-data" novalidate>
                     {% csrf_token %}
 
                     {% if form.non_field_errors %}
-                    <div class="alert alert-danger glass-alert d-flex align-items-center gap-2 mb-4">
+                    <div class="alert alert-danger glass-alert d-flex align-items-center gap-2 mb-4" role="alert">
                         <i class="bi bi-exclamation-octagon-fill fs-5 text-danger"></i>
                         <div>
                             {% for error in form.non_field_errors %}
@@ -86,6 +98,57 @@
                     </div>
                     {% endif %}
 
+                    {% if form_mode == 'content' %}
+                    <!-- Content Section 1: Target Course & Material Details -->
+                    <div class="cs-form-section-row">
+                        <div>
+                            <span class="badge mb-2" style="background: var(--cs-primary-light); color: var(--cs-primary); border: 1px solid var(--cs-primary-border); font-size: 0.74rem; padding: 0.32rem 0.7rem; border-radius: 8px; font-family: var(--font-mono);">
+                                <i class="bi bi-journal-bookmark me-1"></i> Section 1
+                            </span>
+                            <h5 class="fw-bold mb-1" style="color: var(--cs-text-title);">Target Course &amp; Module</h5>
+                            <p class="small mb-0" style="color: var(--cs-text-muted);">Select any course and provide the module title and study instructions.</p>
+                        </div>
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label for="{{ form.course.id_for_label }}" class="form-label fw-semibold" style="color: var(--cs-text-body);">
+                                    Select Course <span class="text-danger">*</span>
+                                </label>
+                                {{ form.course }}
+                                {% if form.course.errors %}
+                                <div class="invalid-feedback d-block"><i class="bi bi-exclamation-circle me-1"></i>{{ form.course.errors.0 }}</div>
+                                {% endif %}
+                            </div>
+                            <div class="col-md-6">
+                                <label for="{{ form.title.id_for_label }}" class="form-label fw-semibold" style="color: var(--cs-text-body);">
+                                    Material Title <span class="text-danger">*</span>
+                                </label>
+                                {{ form.title }}
+                                {% if form.title.errors %}
+                                <div class="invalid-feedback d-block"><i class="bi bi-exclamation-circle me-1"></i>{{ form.title.errors.0 }}</div>
+                                {% endif %}
+                            </div>
+                            <div class="col-12">
+                                <label for="{{ form.description.id_for_label }}" class="form-label fw-semibold" style="color: var(--cs-text-body);">Description</label>
+                                {{ form.description }}
+                                {% if form.description.errors %}
+                                <div class="invalid-feedback d-block"><i class="bi bi-exclamation-circle me-1"></i>{{ form.description.errors.0 }}</div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Content Section 2: Upload PDF/DOC/DOCX & Video URL -->
+                    <div class="cs-form-section-row">
+                        <div>
+                            <span class="badge mb-2" style="background: rgba(0, 205, 204, 0.12); color: #00cdcc; border: 1px solid rgba(0, 205, 204, 0.3); font-size: 0.74rem; padding: 0.32rem 0.7rem; border-radius: 8px; font-family: var(--font-mono);">
+                                <i class="bi bi-cloud-arrow-up me-1"></i> Section 2
+                            </span>
+                            <h5 class="fw-bold mb-1" style="color: var(--cs-text-title);">Documents &amp; Video Lesson</h5>
+                            <p class="small mb-0" style="color: var(--cs-text-muted);">Upload PDF/Word notes (up to 10 MB each), attach a video URL, or both.</p>
+                        </div>
+                        {% include 'includes/course_materials_upload_section.html' with notes_field=form.notes_file video_field=form.video_url existing_content=content_item clear_notes_field=form.clear_notes %}
+                    </div>
+                    {% else %}
                     <!-- Section 1: Basic Information (2-Column Stepped Block) -->
                     <div class="cs-form-section-row">
                         <div>
@@ -96,60 +159,80 @@
                         </div>
 
                         <div class="row g-3">
-                            <div class="col-md-8">
-                                <label class="form-label fw-semibold" style="color: var(--cs-text-body);">
+                            <div class="col-md-12">
+                                <label for="{{ form.course_title.id_for_label }}" class="form-label fw-semibold" style="color: var(--cs-text-body);">
                                     <i class="bi bi-journal-bookmark" style="color: var(--cs-primary);"></i> Course Title <span class="text-danger">*</span>
                                 </label>
                                 {{ form.course_title }}
                                 {% if form.course_title.errors %}
-                                <div class="text-danger small mt-1"><i class="bi bi-exclamation-circle me-1"></i>{{ form.course_title.errors.0 }}</div>
+                                <div class="invalid-feedback d-block"><i class="bi bi-exclamation-circle me-1"></i>{{ form.course_title.errors.0 }}</div>
                                 {% endif %}
                                 <div class="form-text small" style="color: var(--cs-text-muted);">Minimum 3 characters long title.</div>
                             </div>
 
-                            <div class="col-md-4">
-                                <label class="form-label fw-semibold" style="color: var(--cs-text-body);">
+                            <div class="col-md-6">
+                                <label for="{{ form.category.id_for_label }}" class="form-label fw-semibold" style="color: var(--cs-text-body);">
                                     <i class="bi bi-tag" style="color: var(--cs-primary);"></i> Category <span class="text-danger">*</span>
                                 </label>
                                 {{ form.category }}
                                 {% if form.category.errors %}
-                                <div class="text-danger small mt-1"><i class="bi bi-exclamation-circle me-1"></i>{{ form.category.errors.0 }}</div>
+                                <div class="invalid-feedback d-block"><i class="bi bi-exclamation-circle me-1"></i>{{ form.category.errors.0 }}</div>
                                 {% endif %}
                                 <div class="form-text small" style="color: var(--cs-text-muted);">e.g. Programming, Design, AI</div>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label for="{{ form.duration.id_for_label }}" class="form-label fw-semibold" style="color: var(--cs-text-body);">
+                                    <i class="bi bi-clock-history" style="color: var(--cs-primary);"></i> Course Duration
+                                </label>
+                                {{ form.duration }}
+                                {% if form.duration.errors %}
+                                <div class="invalid-feedback d-block"><i class="bi bi-exclamation-circle me-1"></i>{{ form.duration.errors.0 }}</div>
+                                {% endif %}
+                                <div class="form-text small" style="color: var(--cs-text-muted);">e.g. 8 Weeks · 24 Hours, Self-paced</div>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Section 2: Pricing & Instructor Assignment -->
+                    <!-- Section 2: Pricing, Status & Instructor Assignment -->
                     <div class="cs-form-section-row">
                         <div>
                             <span class="badge mb-2" style="background: rgba(0, 205, 204, 0.12); color: #00cdcc; border: 1px solid rgba(0, 205, 204, 0.3); font-size: 0.74rem; padding: 0.32rem 0.7rem; border-radius: 8px; font-family: var(--font-mono);">
                                 <i class="bi bi-wallet2 me-1"></i> Section 2
                             </span>
-                            <h5 class="fw-bold mb-1" style="color: var(--cs-text-title);">Pricing & Instructor</h5>
+                            <h5 class="fw-bold mb-1" style="color: var(--cs-text-title);">Pricing, Visibility &amp; Instructor</h5>
                         </div>
 
                         <div class="row g-3">
-                            <div class="col-md-6">
-                                <label class="form-label fw-semibold" style="color: var(--cs-text-body);">
-                                    <i class="bi bi-currency-rupee" style="color: var(--cs-primary);"></i> Enrollment Fee / Price (₹) <span class="text-danger">*</span>
+                            <div class="col-md-4">
+                                <label for="{{ form.price.id_for_label }}" class="form-label fw-semibold" style="color: var(--cs-text-body);">
+                                    <i class="bi bi-currency-rupee" style="color: var(--cs-primary);"></i> Enrollment Fee (₹) <span class="text-danger">*</span>
                                 </label>
                                 {{ form.price }}
                                 {% if form.price.errors %}
-                                <div class="text-danger small mt-1"><i class="bi bi-exclamation-circle me-1"></i>{{ form.price.errors.0 }}</div>
+                                <div class="invalid-feedback d-block"><i class="bi bi-exclamation-circle me-1"></i>{{ form.price.errors.0 }}</div>
                                 {% endif %}
-                                <div class="form-text small" style="color: var(--cs-text-muted);">Enter <strong>0.00</strong> to offer this course as <strong>Free</strong>.</div>
+                                <div class="form-text small" style="color: var(--cs-text-muted);">Enter <strong>0.00</strong> for Free.</div>
                             </div>
 
-                            <div class="col-md-6">
-                                <label class="form-label fw-semibold" style="color: var(--cs-text-body);">
-                                    <i class="bi bi-person-badge" style="color: var(--cs-primary);"></i> Assigned Faculty / Instructor
+                            <div class="col-md-4">
+                                <label for="{{ form.status.id_for_label }}" class="form-label fw-semibold" style="color: var(--cs-text-body);">
+                                    <i class="bi bi-sliders" style="color: var(--cs-primary);"></i> Status
+                                </label>
+                                {{ form.status }}
+                                {% if form.status.errors %}
+                                <div class="invalid-feedback d-block"><i class="bi bi-exclamation-circle me-1"></i>{{ form.status.errors.0 }}</div>
+                                {% endif %}
+                            </div>
+
+                            <div class="col-md-4">
+                                <label for="{{ form.instructor.id_for_label }}" class="form-label fw-semibold" style="color: var(--cs-text-body);">
+                                    <i class="bi bi-person-badge" style="color: var(--cs-primary);"></i> Assigned Instructor
                                 </label>
                                 {{ form.instructor }}
                                 {% if form.instructor.errors %}
-                                <div class="text-danger small mt-1"><i class="bi bi-exclamation-circle me-1"></i>{{ form.instructor.errors.0 }}</div>
+                                <div class="invalid-feedback d-block"><i class="bi bi-exclamation-circle me-1"></i>{{ form.instructor.errors.0 }}</div>
                                 {% endif %}
-                                <div class="form-text small" style="color: var(--cs-text-muted);">Optional. Defaults to CourseSphere Faculty if unassigned.</div>
                             </div>
                         </div>
                     </div>
@@ -160,46 +243,84 @@
                             <span class="badge mb-2" style="background: rgba(139, 92, 246, 0.12); color: #8B5CF6; border: 1px solid rgba(139, 92, 246, 0.25); font-size: 0.74rem; padding: 0.32rem 0.7rem; border-radius: 8px; font-family: var(--font-mono);">
                                 <i class="bi bi-card-image me-1"></i> Section 3
                             </span>
-                            <h5 class="fw-bold mb-1" style="color: var(--cs-text-title);">Media & Course Overview</h5>
+                            <h5 class="fw-bold mb-1" style="color: var(--cs-text-title);">Cover Media &amp; Overview</h5>
                         </div>
 
                         <div class="row g-3">
                             <div class="col-12">
-                                <label class="form-label fw-semibold" style="color: var(--cs-text-body);">
+                                <label for="{{ form.course_image.id_for_label }}" class="form-label fw-semibold" style="color: var(--cs-text-body);">
                                     <i class="bi bi-image" style="color: var(--cs-primary);"></i> Course Banner / Thumbnail Image
                                 </label>
                                 {{ form.course_image }}
                                 {% if form.course_image.errors %}
-                                <div class="text-danger small mt-1"><i class="bi bi-exclamation-circle me-1"></i>{{ form.course_image.errors.0 }}</div>
+                                <div class="invalid-feedback d-block"><i class="bi bi-exclamation-circle me-1"></i>{{ form.course_image.errors.0 }}</div>
                                 {% endif %}
                                 <div class="form-text small" style="color: var(--cs-text-muted);">Supported formats: JPG, PNG, WEBP, GIF (Max size: 5MB).</div>
                                 {% if course and course.course_image %}
-                                <div class="d-flex align-items-center gap-2 mt-2 p-2 rounded" style="background: var(--cs-bg-card-subtle); border: 1px solid var(--cs-border);">
-                                    <img src="{{ course.course_image.url }}" alt="{{ course.course_title }}" style="width: 60px; height: 40px; object-fit: cover; border-radius: 6px;">
-                                    <span class="small" style="color: var(--cs-text-body);">Current file: <strong style="color: var(--cs-text-title);">{{ course.course_image.name }}</strong></span>
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2 p-2 rounded" style="background: var(--cs-bg-card-subtle); border: 1px solid var(--cs-border);">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <img src="{{ course.course_image.url }}" alt="{{ course.course_title }}" style="width: 60px; height: 40px; object-fit: cover; border-radius: 6px;">
+                                        <span class="small" style="color: var(--cs-text-body);">Current file: <strong style="color: var(--cs-text-title);">{{ course.course_image.name }}</strong></span>
+                                    </div>
+                                    <label class="form-check d-inline-flex align-items-center gap-2 mb-0" style="cursor: pointer;">
+                                        <input type="checkbox" name="remove_course_image" id="removeCourseImageAdmin" class="form-check-input">
+                                        <span class="small fw-semibold text-danger">Remove thumbnail</span>
+                                    </label>
                                 </div>
                                 {% endif %}
                             </div>
 
                             <div class="col-12">
-                                <label class="form-label fw-semibold" style="color: var(--cs-text-body);">
+                                <label for="{{ form.description.id_for_label }}" class="form-label fw-semibold" style="color: var(--cs-text-body);">
                                     <i class="bi bi-file-earmark-text" style="color: var(--cs-primary);"></i> Full Course Description <span class="text-danger">*</span>
                                 </label>
                                 {{ form.description }}
                                 {% if form.description.errors %}
-                                <div class="text-danger small mt-1"><i class="bi bi-exclamation-circle me-1"></i>{{ form.description.errors.0 }}</div>
+                                <div class="invalid-feedback d-block"><i class="bi bi-exclamation-circle me-1"></i>{{ form.description.errors.0 }}</div>
                                 {% endif %}
                                 <div class="form-text small" style="color: var(--cs-text-muted);">Detailed overview of modules, objectives, prerequisites, and learning outcomes (minimum 10 characters).</div>
                             </div>
                         </div>
                     </div>
 
+                    <!-- Section 4: Optional Learning Materials & Video Lesson -->
+                    <div class="cs-form-section-row">
+                        <div>
+                            <span class="badge mb-2" style="background: rgba(16, 185, 129, 0.12); color: #10B981; border: 1px solid rgba(16, 185, 129, 0.3); font-size: 0.74rem; padding: 0.32rem 0.7rem; border-radius: 8px; font-family: var(--font-mono);">
+                                <i class="bi bi-collection-play-fill me-1"></i> Section 4
+                            </span>
+                            <h5 class="fw-bold mb-1" style="color: var(--cs-text-title);">Learning Materials (Optional)</h5>
+                            <p class="small mb-0" style="color: var(--cs-text-muted);">Attach initial PDF/Word notes and a YouTube/video lesson directly with this course.</p>
+                        </div>
+
+                        <div class="d-flex flex-column gap-3">
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label for="{{ form.material_title.id_for_label }}" class="form-label fw-semibold" style="color: var(--cs-text-body);">Material / Lesson Title</label>
+                                    {{ form.material_title }}
+                                    {% if form.material_title.errors %}
+                                    <div class="invalid-feedback d-block">{{ form.material_title.errors.0 }}</div>
+                                    {% endif %}
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="{{ form.material_description.id_for_label }}" class="form-label fw-semibold" style="color: var(--cs-text-body);">Material Summary</label>
+                                    {{ form.material_description }}
+                                    {% if form.material_description.errors %}
+                                    <div class="invalid-feedback d-block">{{ form.material_description.errors.0 }}</div>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            {% include 'includes/course_materials_upload_section.html' with notes_field=form.notes_file video_field=form.video_url %}
+                        </div>
+                    </div>
+                    {% endif %}
+
                     <!-- Submit / Action Buttons -->
                     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 pt-4" style="border-top: 1px solid var(--cs-border-light);">
-                        <a href="{% url 'admin_portal:course_list' %}" class="glass-pill-btn px-4 py-2">
+                        <a href="{% if back_url %}{{ back_url }}{% else %}{% url 'admin_portal:course_list' %}{% endif %}" class="glass-pill-btn px-4 py-2">
                             <i class="bi bi-x-circle me-1"></i> Cancel
                         </a>
-                        <button type="submit" class="glass-btn-primary d-inline-flex align-items-center gap-2" style="padding: 0.75rem 2rem; border-radius: 12px; font-weight: 700; font-size: 1rem;">
+                        <button type="submit" class="glass-btn-primary d-inline-flex align-items-center gap-2" style="padding: 0.75rem 2rem; border-radius: 12px; font-weight: 700; font-size: 1rem;" {% if form_mode == 'content' and not has_courses %}disabled{% endif %}>
                             <i class="bi bi-check2-circle fs-5"></i> {{ button_text }}
                         </button>
                     </div>

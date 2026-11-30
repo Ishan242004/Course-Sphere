@@ -9,6 +9,11 @@ urlpatterns = [
     path('dashboard/', views.admin_dashboard, name='admin_dashboard'),
     path('courses/', views.course_list, name='course_list'),
     path('courses/add/', views.add_course, name='add_course'),
+    path('courses/content/add/', views.add_course_content, name='add_course_content'),
+    path('courses/content/<int:content_id>/edit/', views.edit_course_content, name='edit_course_content'),
+    path('courses/content/<int:content_id>/delete/', views.delete_course_content, name='delete_course_content'),
+    path('courses/<int:course_id>/', views.course_detail, name='course_detail'),
+    path('courses/<int:course_id>/content/add/', views.add_course_content, name='add_course_content_for_course'),
     path('courses/<int:course_id>/edit/', views.edit_course, name='edit_course'),
     path('courses/<int:course_id>/delete/', views.delete_course, name='delete_course'),
     # Student CRUD

@@ -135,7 +135,11 @@
 
                             <div class="d-flex align-items-center justify-content-between small pb-3 mb-3" style="color: var(--cs-text-dim); border-bottom: 1px solid var(--cs-border-light);">
                                 <span><i class="bi bi-calendar3 me-1" style="color: var(--cs-primary);"></i>{{ course.created_date|date:"M d, Y" }}</span>
+                                {% if course.duration %}
+                                <span><i class="bi bi-clock-history me-1" style="color: var(--cs-primary);"></i>{{ course.duration }}</span>
+                                {% else %}
                                 <span style="color: #10B981;"><i class="bi bi-patch-check-fill me-1"></i>Verified</span>
+                                {% endif %}
                             </div>
 
                             <div class="d-flex align-items-center justify-content-between gap-2 mt-auto">

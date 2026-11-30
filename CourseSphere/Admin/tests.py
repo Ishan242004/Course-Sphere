@@ -1,9 +1,11 @@
+import tempfile
 from decimal import Decimal
 from django.contrib.auth.models import User
-from django.test import Client, TestCase
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from Admin.models import Admin
-from Instructor.models import Course, Instructor
+from Instructor.models import Course, CourseContent, Instructor
 from Student.models import Enrollment, Order, Student
 
 
@@ -368,5 +370,168 @@ class AdminEntitiesCRUDTests(TestCase):
         self.assertRedirects(del_res, reverse('admin_portal:receipt_list'))
         self.assertFalse(Order.objects.filter(order_id=order.order_id).exists())
         self.assertFalse(Enrollment.objects.filter(student=student, course=c2).exists())
+
+
+class AdminCourseMaterialsAndVideoTests(TestCase):
+    """Tests for Admin course creation with PDF/DOC/DOCX notes, YouTube URLs, and material CRUD."""
+
+    def setUp(self):
+        self.client = Client()
+        self.admin_user = User.objects.create_user(
+            username='materials_admin',
+            email='materials_admin@coursesphere.com',
+            password='AdminPassword123',
+        )
+        Admin.objects.create(user=self.admin_user, phone='9988776655')
+        self.client.login(username='materials_admin', password='AdminPassword123')
+
+        inst_user = User.objects.create_user(username='admin_test_inst', password='Password123')
+        self.instructor = Instructor.objects.create(user=inst_user, specialization='Data Science')
+
+    def test_admin_creates_course_with_pdf_notes_and_youtube_url(self):
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                pdf = SimpleUploadedFile(
+                    'syllabus_guide.pdf',
+                    b'%PDF-1.4\n%Admin uploaded syllabus guide\n',
+                    content_type='application/pdf',
+                )
+                res = self.client.post(
+                    reverse('admin_portal:add_course'),
+                    {
+                        'course_title': 'Applied AI Architecture',
+                        'category': 'AI & ML',
+                        'duration': '10 Weeks · 30 Hours',
+                        'price': '499.00',
+                        'status': 'Published',
+                        'instructor': self.instructor.id,
+                        'description': 'Build scalable machine learning systems end to end.',
+                        'material_title': 'Week 1: Foundation Handout & Lecture',
+                        'notes_file': pdf,
+                        'video_url': 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+                    },
+                    follow=True,
+                )
+                self.assertRedirects(res, reverse('admin_portal:admin_dashboard'))
+                self.assertContains(res, "has been successfully created!")
+                self.assertContains(res, "1 learning material file uploaded successfully.")
+                self.assertContains(res, "Course video URL added successfully.")
+
+                course = Course.objects.get(course_title='Applied AI Architecture')
+                self.assertEqual(course.duration, '10 Weeks · 30 Hours')
+                self.assertEqual(course.contents.count(), 1)
+                item = course.contents.first()
+                self.assertEqual(item.title, 'Week 1: Foundation Handout & Lecture')
+                self.assertEqual(item.youtube_embed_url, 'https://www.youtube.com/embed/dQw4w9WgXcQ?rel=0')
+
+                detail_res = self.client.get(reverse('admin_portal:course_detail', args=[course.id]))
+                self.assertEqual(detail_res.status_code, 200)
+                self.assertContains(detail_res, 'https://www.youtube.com/embed/dQw4w9WgXcQ?rel=0')
+                self.assertContains(detail_res, 'PDF Document')
+                self.assertContains(detail_res, reverse('student:download_course_content', args=[item.id]))
+
+                dl_res = self.client.get(reverse('student:download_course_content', args=[item.id]))
+                self.assertEqual(dl_res.status_code, 200)
+                self.assertEqual(b''.join(dl_res.streaming_content), b'%PDF-1.4\n%Admin uploaded syllabus guide\n')
+
+    def test_admin_creates_course_with_doc_and_docx_notes(self):
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                doc_file = SimpleUploadedFile(
+                    'module_notes.doc',
+                    b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1Legacy Word binary header',
+                    content_type='application/msword',
+                )
+                docx_file = SimpleUploadedFile(
+                    'practice_sheet.docx',
+                    b'PK\x03\x04Modern OOXML Word content',
+                    content_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                )
+                res = self.client.post(
+                    reverse('admin_portal:add_course'),
+                    {
+                        'course_title': 'Enterprise Documentation Workshop',
+                        'category': 'Business',
+                        'duration': '4 Weeks',
+                        'price': '0.00',
+                        'status': 'Published',
+                        'description': 'Technical writing, specifications, and architectural review.',
+                        'material_title': 'Starter Templates',
+                        'notes_file': [doc_file, docx_file],
+                    },
+                    follow=True,
+                )
+                self.assertRedirects(res, reverse('admin_portal:admin_dashboard'))
+                self.assertContains(res, "2 learning material files uploaded successfully.")
+
+                course = Course.objects.get(course_title='Enterprise Documentation Workshop')
+                contents = list(course.contents.all())
+                self.assertEqual(len(contents), 2)
+                self.assertEqual(contents[0].file_extension, 'DOC')
+                self.assertEqual(contents[1].file_extension, 'DOCX')
+
+    def test_admin_can_manage_materials_on_any_instructors_course_and_rejects_bad_inputs(self):
+        course = Course.objects.create(
+            course_title='Instructor Owned Course',
+            category='Cloud',
+            price=Decimal('299.00'),
+            description='Managed by instructor but editable by Admin.',
+            instructor=self.instructor,
+        )
+
+        # Invalid file and unsafe video URL rejected atomically
+        bad_file = SimpleUploadedFile('malware.exe', b'MZ', content_type='application/x-msdownload')
+        bad_res = self.client.post(reverse('admin_portal:add_course_content_for_course', args=[course.id]), {
+            'course': course.id,
+            'title': 'Bad Material Attempt',
+            'notes_file': bad_file,
+            'video_url': 'javascript:alert(1)',
+        })
+        self.assertEqual(bad_res.status_code, 200)
+        self.assertContains(bad_res, "Only PDF (.pdf) and Word (.doc, .docx) files are allowed.")
+        self.assertContains(bad_res, "Enter a valid video URL starting with http:// or https://.")
+        self.assertEqual(course.contents.count(), 0)
+
+        # Valid YouTube material added by Admin, then edited and deleted
+        add_res = self.client.post(
+            reverse('admin_portal:add_course_content_for_course', args=[course.id]),
+            {
+                'course': course.id,
+                'title': 'Cloud Overview Video',
+                'video_url': 'https://youtu.be/kJQP7kiw5Fk',
+            },
+            follow=True,
+        )
+        self.assertRedirects(add_res, reverse('admin_portal:course_detail', args=[course.id]))
+        item = course.contents.get()
+
+        edit_res = self.client.post(
+            reverse('admin_portal:edit_course_content', args=[item.id]),
+            {
+                'course': course.id,
+                'title': 'Cloud Overview Video Updated',
+                'description': 'Added module objectives.',
+                'video_url': 'https://www.youtube.com/watch?v=kJQP7kiw5Fk',
+            },
+            follow=True,
+        )
+        self.assertRedirects(edit_res, reverse('admin_portal:course_detail', args=[course.id]))
+        item.refresh_from_db()
+        self.assertEqual(item.title, 'Cloud Overview Video Updated')
+
+        del_res = self.client.post(reverse('admin_portal:delete_course_content', args=[item.id]), follow=True)
+        self.assertRedirects(del_res, reverse('admin_portal:course_detail', args=[course.id]))
+        self.assertEqual(course.contents.count(), 0)
+
+    def test_admin_revenue_formats_to_two_decimals_without_trailing_zeros(self):
+        stu_user = User.objects.create_user(username='rev_stu', password='Password123')
+        stu = Student.objects.create(user=stu_user, phone='9090909090', roll_number='STU-REV')
+        Order.objects.create(student=stu, total_amount=Decimal('6250.46'), status='PAID')
+        dash_res = self.client.get(reverse('admin_portal:admin_dashboard'))
+        self.assertContains(dash_res, '₹6250.46 Paid')
+        self.assertNotContains(dash_res, '6250.4600')
+        receipts_res = self.client.get(reverse('admin_portal:receipt_list'))
+        self.assertContains(receipts_res, 'Paid Revenue: ₹6250.46')
+
 
 

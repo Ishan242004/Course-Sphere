@@ -17,15 +17,15 @@ class CourseContentInline(admin.TabularInline):
 
 @admin.register(Course)
 class CourseAdmin(admin.ModelAdmin):
-    list_display = ('course_title', 'category', 'price', 'status', 'instructor', 'created_date', 'has_image')
+    list_display = ('course_title', 'category', 'duration', 'price', 'status', 'instructor', 'created_date', 'has_image')
     list_filter = ('status', 'category', 'created_date', 'instructor')
-    search_fields = ('course_title', 'category', 'description')
+    search_fields = ('course_title', 'category', 'duration', 'description')
     ordering = ('-created_date',)
     readonly_fields = ('created_date',)
     inlines = [CourseContentInline]
     fieldsets = (
         ('Course Information', {
-            'fields': ('course_title', 'category', 'status', 'description', 'instructor')
+            'fields': ('course_title', 'category', 'duration', 'status', 'description', 'instructor')
         }),
         ('Pricing & Media', {
             'fields': ('price', 'course_image')

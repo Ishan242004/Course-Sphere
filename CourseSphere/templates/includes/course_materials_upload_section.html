@@ -1,0 +1,194 @@
+<div class="row g-3 cs-materials-upload-block">
+    <div class="col-12">
+        <label for="{{ notes_field.id_for_label }}" class="form-label fw-semibold" style="color: var(--cs-text-body);">
+            <i class="bi bi-file-earmark-arrow-up-fill me-1" style="color: var(--cs-primary);"></i>
+            Course Notes &amp; Study Documents (PDF, DOC, DOCX)
+        </label>
+
+        {% if existing_content and existing_content.notes_file %}
+        <div class="glass-inner-card p-3 mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div class="d-flex align-items-center gap-2 min-w-0">
+                {% if existing_content.is_pdf %}
+                <i class="bi bi-file-earmark-pdf-fill fs-4 text-danger flex-shrink-0"></i>
+                {% else %}
+                <i class="bi bi-file-earmark-word-fill fs-4 text-primary flex-shrink-0"></i>
+                {% endif %}
+                <div class="min-w-0">
+                    <div class="fw-semibold small text-truncate" style="color: var(--cs-text-title);">{{ existing_content.filename }}</div>
+                    <div class="small" style="color: var(--cs-text-muted);">{{ existing_content.file_type_label }} · Current uploaded file</div>
+                </div>
+            </div>
+            <div class="d-flex align-items-center gap-3">
+                <a href="{% url 'student:download_course_content' existing_content.id %}" class="glass-pill-btn py-1 px-3 small">
+                    <i class="bi bi-download me-1"></i> Download
+                </a>
+                {% if clear_notes_field %}
+                <label class="form-check d-inline-flex align-items-center gap-2 mb-0" style="cursor: pointer;">
+                    {{ clear_notes_field }}
+                    <span class="small fw-semibold text-danger">Remove file</span>
+                </label>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Drag & Drop Multi-File Dropzone wrapping standard Django FileInput -->
+        <div class="cs-dropzone p-4 rounded-3 text-center position-relative"
+             style="border: 2px dashed var(--cs-primary-border); background: var(--cs-bg-card-subtle); transition: border-color 0.2s ease, background-color 0.2s ease; cursor: pointer;">
+            <div class="d-flex justify-content-center align-items-center gap-2 mb-2">
+                <span class="badge rounded-pill px-3 py-2" style="background: rgba(239, 68, 68, 0.12); color: #EF4444; border: 1px solid rgba(239, 68, 68, 0.28);">
+                    <i class="bi bi-file-earmark-pdf-fill me-1"></i> PDF
+                </span>
+                <span class="badge rounded-pill px-3 py-2" style="background: rgba(46, 103, 255, 0.12); color: var(--cs-primary); border: 1px solid var(--cs-primary-border);">
+                    <i class="bi bi-file-earmark-word-fill me-1"></i> DOC
+                </span>
+                <span class="badge rounded-pill px-3 py-2" style="background: rgba(0, 205, 204, 0.14); color: #00a8a8; border: 1px solid rgba(0, 205, 204, 0.35);">
+                    <i class="bi bi-file-earmark-word-fill me-1"></i> DOCX
+                </span>
+            </div>
+            <div class="fw-semibold small mb-1" style="color: var(--cs-text-title);">
+                Drag &amp; drop one or multiple PDF / Word documents here, or choose files below
+            </div>
+            <div class="small mb-3" style="color: var(--cs-text-muted);">
+                Accepted formats: <code>.pdf</code>, <code>.doc</code>, <code>.docx</code> · Max size: <strong>10 MB per file</strong>
+            </div>
+            <div class="mx-auto" style="max-width: 520px;">
+                {{ notes_field }}
+            </div>
+            <div class="cs-selected-files-list text-start mt-3 d-none mx-auto" style="max-width: 520px;"></div>
+        </div>
+
+        {% if notes_field.errors %}
+        <div class="invalid-feedback d-block mt-2">
+            <i class="bi bi-exclamation-circle me-1"></i>{{ notes_field.errors.0 }}
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="col-12">
+        <label for="{{ video_field.id_for_label }}" class="form-label fw-semibold" style="color: var(--cs-text-body);">
+            <i class="bi bi-youtube text-danger me-1"></i> Course Video URL
+        </label>
+        <div class="input-group">
+            <span class="input-group-text" style="background: var(--cs-bg-card-subtle); border: 1.5px solid var(--cs-border); border-right: none;">
+                <i class="bi bi-youtube text-danger fs-5"></i>
+            </span>
+            {{ video_field }}
+        </div>
+        <div class="form-text small" style="color: var(--cs-text-muted);">
+            Supports YouTube links (e.g. <code>https://www.youtube.com/watch?v=...</code>, <code>https://youtu.be/...</code>) or valid <code>https://</code> video URLs. YouTube videos embed automatically on the course page.
+        </div>
+        {% if video_field.errors %}
+        <div class="invalid-feedback d-block">
+            <i class="bi bi-exclamation-circle me-1"></i>{{ video_field.errors.0 }}
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+(function () {
+    if (window.__csMaterialsUploadInit) return;
+    window.__csMaterialsUploadInit = true;
+
+    document.addEventListener('DOMContentLoaded', function () {
+        document.querySelectorAll('.cs-dropzone').forEach(function (zone) {
+            const input = zone.querySelector('input[type="file"]');
+            const listEl = zone.querySelector('.cs-selected-files-list');
+            if (!input || !listEl) return;
+
+            function renderFiles(files) {
+                if (!files || !files.length) {
+                    listEl.classList.add('d-none');
+                    listEl.innerHTML = '';
+                    return;
+                }
+                listEl.innerHTML = '';
+                Array.from(files).forEach(function (file) {
+                    const ext = (file.name.split('.').pop() || '').toLowerCase();
+                    const isPdf = ext === 'pdf';
+                    const isWord = ext === 'doc' || ext === 'docx';
+                    const iconClass = isPdf
+                        ? 'bi-file-earmark-pdf-fill text-danger'
+                        : isWord
+                            ? 'bi-file-earmark-word-fill text-primary'
+                            : 'bi-exclamation-triangle-fill text-warning';
+                    const sizeKb = (file.size / 1024).toFixed(1);
+                    const sizeLabel = file.size >= 1024 * 1024
+                        ? (file.size / (1024 * 1024)).toFixed(2) + ' MB'
+                        : sizeKb + ' KB';
+
+                    const row = document.createElement('div');
+                    row.className = 'd-flex align-items-center justify-content-between gap-2 p-2 mb-1 rounded-2 small';
+                    row.style.cssText = 'background: var(--cs-bg-elevated); border: 1px solid var(--cs-border-light);';
+
+                    const left = document.createElement('div');
+                    left.className = 'd-flex align-items-center gap-2 text-truncate';
+                    const icon = document.createElement('i');
+                    icon.className = 'bi ' + iconClass + ' fs-6 flex-shrink-0';
+                    const nameSpan = document.createElement('span');
+                    nameSpan.className = 'fw-semibold text-truncate';
+                    nameSpan.style.color = 'var(--cs-text-title)';
+                    nameSpan.textContent = file.name;
+                    left.appendChild(icon);
+                    left.appendChild(nameSpan);
+
+                    const right = document.createElement('span');
+                    right.className = 'flex-shrink-0';
+                    right.style.cssText = 'color: var(--cs-text-muted); font-family: var(--font-mono); font-size: 0.75rem;';
+                    right.textContent = sizeLabel;
+
+                    row.appendChild(left);
+                    row.appendChild(right);
+                    listEl.appendChild(row);
+                });
+                listEl.classList.remove('d-none');
+            }
+
+            input.addEventListener('change', function () {
+                renderFiles(input.files);
+            });
+
+            ['dragenter', 'dragover'].forEach(function (evtName) {
+                zone.addEventListener(evtName, function (e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    zone.style.borderColor = 'var(--cs-primary)';
+                    zone.style.background = 'var(--cs-primary-light)';
+                });
+            });
+
+            ['dragleave', 'drop'].forEach(function (evtName) {
+                zone.addEventListener(evtName, function (e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    zone.style.borderColor = 'var(--cs-primary-border)';
+                    zone.style.background = 'var(--cs-bg-card-subtle)';
+                });
+            });
+
+            zone.addEventListener('drop', function (e) {
+                if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+                    try {
+                        input.files = e.dataTransfer.files;
+                        renderFiles(input.files);
+                    } catch (err) {
+                        renderFiles(e.dataTransfer.files);
+                    }
+                }
+            });
+        });
+
+        // Subtle upload progress feedback on submit
+        document.querySelectorAll('form[enctype="multipart/form-data"]').forEach(function (form) {
+            form.addEventListener('submit', function () {
+                const submitBtn = form.querySelector('button[type="submit"]');
+                if (submitBtn && !submitBtn.disabled) {
+                    submitBtn.disabled = true;
+                    submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Uploading &amp; Saving...';
+                }
+            });
+        });
+    });
+})();
+</script>

@@ -4,7 +4,8 @@ from django.contrib.auth import authenticate
 from django.contrib.auth.models import User
 from django.db import transaction
 from django.utils import timezone
-from Instructor.models import Course, Instructor
+from Instructor.forms import BaseCourseWithMaterialsForm, InstructorCourseContentForm
+from Instructor.models import Course, CourseContent, Instructor
 from Student.models import Enrollment, Order, OrderItem, Student
 from Student.cart_utils import VALID_COUPONS, calculate_cart_summary
 
@@ -64,49 +65,7 @@ class AdminLoginForm(forms.Form):
         return cleaned_data
 
 
-class CourseForm(forms.ModelForm):
-    course_title = forms.CharField(
-        max_length=200,
-        required=True,
-        widget=forms.TextInput(attrs={
-            'class': 'form-control',
-            'placeholder': 'e.g. Master Full-Stack Web Development Bootcamp',
-        })
-    )
-    category = forms.CharField(
-        max_length=100,
-        required=True,
-        widget=forms.TextInput(attrs={
-            'class': 'form-control',
-            'placeholder': 'e.g. Programming, Design, Business, AI',
-        })
-    )
-    price = forms.DecimalField(
-        max_digits=10,
-        decimal_places=2,
-        required=True,
-        min_value=0,
-        widget=forms.NumberInput(attrs={
-            'class': 'form-control',
-            'placeholder': '0.00 (Enter 0 for Free course)',
-            'step': '0.01',
-        })
-    )
-    description = forms.CharField(
-        required=True,
-        widget=forms.Textarea(attrs={
-            'class': 'form-control',
-            'rows': 4,
-            'placeholder': 'Detailed course overview, learning outcomes, and requirements...',
-        })
-    )
-    course_image = forms.ImageField(
-        required=False,
-        widget=forms.FileInput(attrs={
-            'class': 'form-control',
-            'accept': 'image/*',
-        })
-    )
+class CourseForm(BaseCourseWithMaterialsForm):
     instructor = forms.ModelChoiceField(
         queryset=Instructor.objects.select_related('user').all(),
         required=False,
@@ -118,7 +77,15 @@ class CourseForm(forms.ModelForm):
 
     class Meta:
         model = Course
-        fields = ['course_title', 'category', 'price', 'description', 'course_image', 'instructor']
+        fields = ['course_title', 'category', 'duration', 'price', 'status', 'description', 'course_image', 'instructor']
+
+
+class AdminCourseContentForm(InstructorCourseContentForm):
+    """Admin form to add/edit PDF, DOC, DOCX notes and video URLs on any course."""
+
+    def __init__(self, *args, initial_course=None, **kwargs):
+        kwargs['allow_all_courses'] = True
+        super().__init__(*args, initial_course=initial_course, **kwargs)
 
 
 class _BaseAdminAccountForm(forms.Form):

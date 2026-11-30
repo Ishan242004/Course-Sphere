@@ -1,0 +1,219 @@
+<div class="cs-panel p-4 {% if container_margin_class %}{{ container_margin_class }}{% else %}mt-4{% endif %}" id="course-learning-materials">
+    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3 pb-3 mb-4" style="border-bottom: 1px solid var(--cs-border-light);">
+        <div>
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                <h5 class="fw-bold mb-0" style="color: var(--cs-text-title);">
+                    <i class="bi bi-folder2-open me-2" style="color: var(--cs-primary);"></i>Course Notes &amp; Video Lessons ({{ contents|length }})
+                </h5>
+                {% if portal_mode == 'student' and has_access %}
+                <span class="badge rounded-pill" style="background: rgba(16, 185, 129, 0.14); color: #10B981; border: 1px solid rgba(16, 185, 129, 0.3); font-size: 0.72rem;">
+                    <i class="bi bi-unlock-fill me-1"></i>Unlocked Access
+                </span>
+                {% endif %}
+            </div>
+            <p class="small mb-0" style="color: var(--cs-text-muted);">
+                {% if portal_mode == 'student' and not has_access %}
+                Preview curriculum topics below. Enroll in this course to unlock PDF/Word downloads and video lessons.
+                {% else %}
+                Downloadable PDF &amp; Word lecture documents paired with responsive video lessons.
+                {% endif %}
+            </p>
+        </div>
+        {% if portal_mode == 'admin' %}
+        <a href="{% url 'admin_portal:add_course_content_for_course' course.id %}" class="glass-btn-primary py-2 px-3 small flex-shrink-0">
+            <i class="bi bi-plus-circle-fill me-1"></i> Add Notes / Video
+        </a>
+        {% elif portal_mode == 'instructor' %}
+        <a href="{% url 'instructor:add_course_content_for_course' course.id %}" class="glass-btn-primary py-2 px-3 small flex-shrink-0">
+            <i class="bi bi-plus-circle-fill me-1"></i> Add Notes / Video
+        </a>
+        {% endif %}
+    </div>
+
+    {% if contents %}
+        {% if portal_mode != 'student' or has_access %}
+        <div class="d-flex flex-column gap-4">
+            {% for item in contents %}
+            <div class="glass-inner-card p-3 p-md-4">
+                <!-- Module Header -->
+                <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-start gap-2 pb-3 mb-3" style="border-bottom: 1px solid var(--cs-border-light);">
+                    <div class="min-w-0">
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                            <span class="badge" style="background: var(--cs-primary-light); color: var(--cs-primary); border: 1px solid var(--cs-primary-border); font-family: var(--font-mono); font-size: 0.72rem;">
+                                Module {{ forloop.counter }}
+                            </span>
+                            {% if item.notes_file %}
+                            <span class="badge {% if item.is_pdf %}bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25{% else %}bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25{% endif %}" style="font-size: 0.72rem;">
+                                {% if item.is_pdf %}<i class="bi bi-file-earmark-pdf-fill me-1"></i>{% else %}<i class="bi bi-file-earmark-word-fill me-1"></i>{% endif %}{{ item.file_type_label }}
+                            </span>
+                            {% endif %}
+                            {% if item.video_url %}
+                            <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25" style="font-size: 0.72rem;">
+                                <i class="bi bi-youtube me-1"></i>Video Lesson
+                            </span>
+                            {% endif %}
+                        </div>
+                        <h6 class="fw-bold mb-0" style="color: var(--cs-text-title); font-size: 1.05rem;">{{ item.title }}</h6>
+                    </div>
+
+                    <div class="d-flex flex-wrap align-items-center gap-2 flex-shrink-0">
+                        <span class="small" style="color: var(--cs-text-muted); font-family: var(--font-mono); font-size: 0.75rem;">
+                            <i class="bi bi-calendar3 me-1"></i>{{ item.created_at|date:"M d, Y" }}
+                        </span>
+                        {% if portal_mode == 'admin' %}
+                        <a href="{% url 'admin_portal:edit_course_content' item.id %}" class="glass-pill-btn py-1 px-2 small" title="Edit Material">
+                            <i class="bi bi-pencil-square"></i>
+                        </a>
+                        <form method="POST" action="{% url 'admin_portal:delete_course_content' item.id %}" class="d-inline"
+                              onsubmit="return confirm('Delete learning material \'{{ item.title|escapejs }}\'?');">
+                            {% csrf_token %}
+                            <button type="submit" class="glass-pill-btn py-1 px-2 small text-danger border-danger border-opacity-25" title="Delete Material">
+                                <i class="bi bi-trash3"></i>
+                            </button>
+                        </form>
+                        {% elif portal_mode == 'instructor' %}
+                        <a href="{% url 'instructor:edit_course_content' item.id %}" class="glass-pill-btn py-1 px-2 small" title="Edit Material">
+                            <i class="bi bi-pencil-square"></i>
+                        </a>
+                        <form method="POST" action="{% url 'instructor:delete_course_content' item.id %}" class="d-inline"
+                              onsubmit="return confirm('Delete learning material \'{{ item.title|escapejs }}\'?');">
+                            {% csrf_token %}
+                            <button type="submit" class="glass-pill-btn py-1 px-2 small text-danger border-danger border-opacity-25" title="Delete Material">
+                                <i class="bi bi-trash3"></i>
+                            </button>
+                        </form>
+                        {% endif %}
+                    </div>
+                </div>
+
+                {% if item.youtube_embed_url %}
+                <!-- Balanced 2-Column Video Player + Notes Resource Layout -->
+                <div class="row g-4 align-items-start">
+                    <div class="col-lg-7">
+                        <div class="ratio ratio-16x9 rounded-3 overflow-hidden shadow-sm" style="border: 1px solid var(--cs-border); background: #0B1220;">
+                            <iframe src="{{ item.youtube_embed_url }}"
+                                    title="{{ item.title }}"
+                                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                    allowfullscreen
+                                    loading="lazy"
+                                    referrerpolicy="strict-origin-when-cross-origin"></iframe>
+                        </div>
+                    </div>
+
+                    <div class="col-lg-5 d-flex flex-column gap-3">
+                        {% if item.description %}
+                        <div class="p-3 rounded-3" style="background: var(--cs-bg-card-subtle); border: 1px solid var(--cs-border-light);">
+                            <div class="small fw-bold text-uppercase mb-1" style="color: var(--cs-text-muted); font-family: var(--font-mono); font-size: 0.7rem;">Lesson Overview</div>
+                            <p class="small mb-0" style="color: var(--cs-text-body); line-height: 1.65; white-space: pre-line;">{{ item.description }}</p>
+                        </div>
+                        {% endif %}
+
+                        {% if item.notes_file %}
+                        <div class="p-3 rounded-3 d-flex flex-column gap-3" style="background: var(--cs-bg-elevated); border: 1px solid var(--cs-border);">
+                            <div class="d-flex align-items-start gap-3 min-w-0">
+                                <div class="d-flex align-items-center justify-content-center rounded-3 flex-shrink-0"
+                                     style="width: 44px; height: 44px; background: {% if item.is_pdf %}rgba(239, 68, 68, 0.12){% else %}var(--cs-primary-light){% endif %};">
+                                    {% if item.is_pdf %}
+                                    <i class="bi bi-file-earmark-pdf-fill fs-4 text-danger"></i>
+                                    {% else %}
+                                    <i class="bi bi-file-earmark-word-fill fs-4 text-primary"></i>
+                                    {% endif %}
+                                </div>
+                                <div class="min-w-0 flex-grow-1">
+                                    <div class="fw-bold small text-break" style="color: var(--cs-text-title);">{{ item.filename }}</div>
+                                    <div class="small" style="color: var(--cs-text-muted);">{{ item.file_type_label }} · Course Study Material</div>
+                                </div>
+                            </div>
+                            <a href="{% url 'student:download_course_content' item.id %}" class="glass-btn-primary w-100 py-2 px-3 small">
+                                <i class="bi bi-download me-1"></i>Download {{ item.file_extension }} Notes
+                            </a>
+                        </div>
+                        {% endif %}
+
+                        {% if item.video_url %}
+                        <a href="{{ item.video_url }}" target="_blank" rel="noopener noreferrer"
+                           class="glass-pill-btn w-100 py-2 px-3 small" style="color: #10B981 !important; border-color: rgba(16, 185, 129, 0.35) !important;">
+                            <i class="bi bi-play-circle-fill me-1"></i>Open Video on YouTube
+                        </a>
+                        {% endif %}
+                    </div>
+                </div>
+                {% else %}
+                <!-- Notes-Only or Non-YouTube Link Layout -->
+                {% if item.description %}
+                <p class="small mb-3" style="color: var(--cs-text-body); line-height: 1.65; white-space: pre-line;">{{ item.description }}</p>
+                {% endif %}
+
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 pt-1">
+                    {% if item.notes_file %}
+                    <div class="d-flex flex-wrap align-items-center gap-3 min-w-0">
+                        <div class="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-3 small min-w-0" style="background: var(--cs-bg-elevated); border: 1px solid var(--cs-border);">
+                            {% if item.is_pdf %}
+                            <i class="bi bi-file-earmark-pdf-fill fs-5 text-danger flex-shrink-0"></i>
+                            {% else %}
+                            <i class="bi bi-file-earmark-word-fill fs-5 text-primary flex-shrink-0"></i>
+                            {% endif %}
+                            <span class="fw-semibold text-break" style="color: var(--cs-text-title);">{{ item.filename }}</span>
+                            <span class="small flex-shrink-0" style="color: var(--cs-text-muted);">({{ item.file_type_label }})</span>
+                        </div>
+                        <a href="{% url 'student:download_course_content' item.id %}" class="glass-btn-primary py-2 px-4 small flex-shrink-0">
+                            <i class="bi bi-download me-1"></i>Download {{ item.file_extension }}
+                        </a>
+                    </div>
+                    {% endif %}
+
+                    {% if item.video_url %}
+                    <a href="{{ item.video_url }}" target="_blank" rel="noopener noreferrer"
+                       class="glass-pill-btn py-2 px-4 small flex-shrink-0" style="color: #10B981 !important; border-color: rgba(16, 185, 129, 0.35) !important;">
+                        <i class="bi bi-play-circle-fill me-1"></i>Watch Video Lesson
+                    </a>
+                    {% endif %}
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <!-- Student Curriculum Preview when NOT yet enrolled (never leaks protected URLs) -->
+        <div class="d-flex flex-column gap-2 mb-3">
+            {% for item in contents %}
+            <div class="glass-inner-card p-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div class="d-flex align-items-center gap-2 min-w-0">
+                    <i class="bi bi-lock-fill text-muted flex-shrink-0"></i>
+                    <span class="fw-semibold small text-break" style="color: var(--cs-text-title);">{{ forloop.counter }}. {{ item.title }}</span>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    {% if item.notes_file %}
+                    <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25 small">
+                        <i class="bi bi-file-earmark-text me-1"></i>{{ item.file_extension }} Notes
+                    </span>
+                    {% endif %}
+                    {% if item.video_url %}
+                    <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25 small">
+                        <i class="bi bi-play-circle me-1"></i>Video Lesson
+                    </span>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        <div class="alert alert-info glass-alert d-flex align-items-center gap-2 mb-0 small" role="alert">
+            <i class="bi bi-shield-lock-fill fs-5 text-primary flex-shrink-0"></i>
+            <span>Enroll in <strong>{{ course.course_title }}</strong> above to download all notes and watch embedded course videos.</span>
+        </div>
+        {% endif %}
+    {% else %}
+    <div class="text-center py-4">
+        <p class="small mb-3" style="color: var(--cs-text-muted);">No course notes or video lessons have been added to this course yet.</p>
+        {% if portal_mode == 'admin' %}
+        <a href="{% url 'admin_portal:add_course_content_for_course' course.id %}" class="glass-pill-btn py-2 px-4 small">
+            <i class="bi bi-file-earmark-arrow-up-fill me-1"></i>Upload First Notes or Video
+        </a>
+        {% elif portal_mode == 'instructor' %}
+        <a href="{% url 'instructor:add_course_content_for_course' course.id %}" class="glass-pill-btn py-2 px-4 small">
+            <i class="bi bi-file-earmark-arrow-up-fill me-1"></i>Upload First Notes or Video
+        </a>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>

@@ -5,7 +5,7 @@ from django.conf import settings
 from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
-from django.http import Http404, JsonResponse
+from django.http import Http404, HttpResponseForbidden, JsonResponse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.contrib.auth import login, logout
@@ -27,7 +27,11 @@ from .razorpay_service import (
     get_razorpay_credentials,
     verify_razorpay_signature,
 )
-from Instructor.models import Course
+from Instructor.course_materials import (
+    serve_protected_course_content_file,
+    user_can_access_course_materials,
+)
+from Instructor.models import Course, CourseContent
 from CourseSphere.otp_service import send_otp, verify_otp, clear_otp_session
 
 
@@ -303,24 +307,28 @@ def course_list(request):
 
 
 def course_detail(request, course_id):
-    """Display course details; Draft courses stay private unless user is enrolled, author, or admin."""
-    course = get_object_or_404(Course, id=course_id)
-    if course.status != 'Published':
-        user = request.user
-        is_owner = bool(user.is_authenticated and hasattr(user, 'instructor_profile') and course.instructor_id == user.instructor_profile.id)
-        is_admin = bool(user.is_authenticated and (user.is_superuser or user.is_staff or hasattr(user, 'admin_profile')))
-        is_enrolled = bool(
-            user.is_authenticated
-            and hasattr(user, 'student_profile')
-            and Enrollment.objects.filter(
-                student=user.student_profile,
-                course=course,
-                status__in=Enrollment.ACTIVE_STATUSES,
-            ).exists()
-        )
-        if not (is_owner or is_admin or is_enrolled):
-            raise Http404("Course not available.")
-    return render(request, 'Student/course_detail.html', {'course': course})
+    """Display course details and enforce backend permissions for learning materials."""
+    course = get_object_or_404(Course.objects.select_related('instructor__user'), id=course_id)
+    has_material_access = user_can_access_course_materials(request.user, course)
+    if course.status != 'Published' and not has_material_access:
+        raise Http404("Course not available.")
+
+    course_contents = course.contents.all()
+    return render(request, 'Student/course_detail.html', {
+        'course': course,
+        'course_contents': course_contents,
+        'has_material_access': has_material_access,
+    })
+
+
+@login_required(login_url='student:student_login')
+def download_course_content(request, content_id):
+    """Download course notes only if user is enrolled student, owning instructor, or admin."""
+    content = get_object_or_404(CourseContent.objects.select_related('course'), id=content_id)
+    if not user_can_access_course_materials(request.user, content.course):
+        messages.error(request, "Access denied. Please enroll in this course to download its learning materials.")
+        return HttpResponseForbidden("Access denied. You do not have permission to download this material.")
+    return serve_protected_course_content_file(content)
 
 
 # ─── Cart, Payment Calculation & Checkout Flow ───────────────────────────────

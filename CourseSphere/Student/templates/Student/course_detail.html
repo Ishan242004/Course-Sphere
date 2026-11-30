@@ -9,201 +9,253 @@
     <div class="container position-relative" style="z-index: 2;">
         <nav aria-label="breadcrumb" class="mb-3">
             <ol class="breadcrumb mb-0">
-                <li class="breadcrumb-item"><a href="{% url 'home' %}"><i class="bi bi-house-door me-1"></i>Home</a>
-                </li>
+                <li class="breadcrumb-item"><a href="{% url 'home' %}"><i class="bi bi-house-door me-1"></i>Home</a></li>
                 <li class="breadcrumb-item"><a href="{% url 'student:course_list' %}">Courses</a></li>
-                <li class="breadcrumb-item active" aria-current="page">{{ course.course_title|truncatechars:35 }}</li>
+                <li class="breadcrumb-item active" aria-current="page">{{ course.course_title|truncatechars:42 }}</li>
             </ol>
         </nav>
 
         <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
             <span class="badge rounded-pill px-3 py-2"
-                style="background: rgba(46, 103, 255, 0.28); border: 1px solid rgba(46, 103, 255, 0.5); color: #ffffff; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em;">
+                style="background: rgba(46, 103, 255, 0.32); border: 1px solid rgba(46, 103, 255, 0.55); color: #ffffff; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em;">
                 <i class="bi bi-tag-fill me-1"></i>{{ course.category }}
             </span>
-            <span class="small px-2 py-1" style="color: rgba(255, 255, 255, 0.78);"><i class="bi bi-calendar3 me-1 text-info"></i> Published: {{ course.created_date|date:"F d, Y" }}</span>
-            <span class="small px-2 py-1" style="color: rgba(255, 255, 255, 0.78);"><i
-                    class="bi bi-globe me-1 text-info"></i> English</span>
-            <span class="small px-2 py-1" style="color: #00eeba;"><i class="bi bi-award me-1"></i> Verified Sphere
-                Certificate</span>
+            <span class="badge rounded-pill px-3 py-2 fw-medium"
+                style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.16); color: rgba(255, 255, 255, 0.88); font-size: 0.78rem;">
+                <i class="bi bi-calendar3 me-1 text-info"></i>Published: {{ course.created_date|date:"F d, Y" }}
+            </span>
+            {% if course.duration %}
+            <span class="badge rounded-pill px-3 py-2 fw-medium"
+                style="background: rgba(0, 205, 204, 0.14); border: 1px solid rgba(0, 205, 204, 0.32); color: #e0fffe; font-size: 0.78rem;">
+                <i class="bi bi-clock-history me-1 text-info"></i>{{ course.duration }}
+            </span>
+            {% endif %}
+            <span class="badge rounded-pill px-3 py-2 fw-medium"
+                style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.16); color: rgba(255, 255, 255, 0.88); font-size: 0.78rem;">
+                <i class="bi bi-globe me-1 text-info"></i>English
+            </span>
+            <span class="badge rounded-pill px-3 py-2 fw-semibold"
+                style="background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.35); color: #34d399; font-size: 0.78rem;">
+                <i class="bi bi-award-fill me-1"></i>Verified Sphere Certificate
+            </span>
         </div>
 
-        <h1 class="display-5 fw-extrabold text-white mb-0" style="max-width: 850px;">{{ course.course_title }}</h1>
+        <h1 class="display-5 fw-extrabold text-white mb-2" style="max-width: 900px; line-height: 1.2;">{{ course.course_title }}</h1>
+        <p class="mb-0 small" style="color: rgba(255, 255, 255, 0.78);">
+            Taught by <strong class="text-white">{% if course.instructor %}{{ course.instructor.user.get_full_name|default:course.instructor.user.username }}{% else %}CourseSphere Academic Faculty{% endif %}</strong> ·
+            {{ course_contents|length }} Learning Module{{ course_contents|length|pluralize }} Included
+        </p>
     </div>
 </section>
 
-<!-- 2-Column Content & Docked Action Workspace -->
+<!-- Main Workspace Container -->
 <div class="container py-4 py-lg-5">
-    <div class="row g-4 align-items-start">
-        <!-- Main Course Content -->
-        <div class="col-lg-8">
+    <!-- Row 1: Balanced Course Overview (Left) + Payment / Enrollment Panel (Right) -->
+    <div class="row g-4 align-items-stretch mb-4">
+        <!-- Left: Course Overview & Highlights -->
+        <div class="col-lg-8 d-flex flex-column gap-4">
             {% if course.course_image %}
-            <div class="cs-panel p-0 overflow-hidden mb-4">
-                <div style="height: 360px; overflow: hidden;">
-                    <img src="{{ course.course_image.url }}" alt="{{ course.course_title }}"
-                        style="width: 100%; height: 100%; object-fit: cover;">
+            <div class="cs-panel p-0 overflow-hidden">
+                <div style="max-height: 360px; overflow: hidden;">
+                    <img src="{{ course.course_image.url }}" alt="{{ course.course_title }}" style="width: 100%; height: 340px; object-fit: cover;">
                 </div>
             </div>
             {% endif %}
 
-            <div class="cs-panel p-4 p-md-5 mb-4">
-                <h4 class="fw-bold mb-3" style="color: var(--cs-text-title);">About this Course</h4>
-                <p style="color: var(--cs-text-body); font-size: 1.03rem; line-height: 1.8; white-space: pre-line;">
-                    {{ course.description }}
-                </p>
+            <div class="cs-panel p-4 p-md-5 flex-grow-1 d-flex flex-column justify-content-between">
+                <div>
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                        <h4 class="fw-bold mb-0" style="color: var(--cs-text-title);">
+                            <i class="bi bi-journal-text me-2" style="color: var(--cs-primary);"></i>About this Course
+                        </h4>
+                        <a href="#course-learning-materials" class="glass-pill-btn py-1 px-3 small">
+                            <i class="bi bi-collection-play me-1" style="color: var(--cs-primary);"></i>Course Materials ({{ course_contents|length }})
+                        </a>
+                    </div>
 
-                <hr style="border-color: var(--cs-border); margin: 2rem 0;">
+                    <p class="mb-0" style="color: var(--cs-text-body); font-size: 1.02rem; line-height: 1.8; white-space: pre-line;">{{ course.description }}</p>
+                </div>
 
-                <!-- Highlights Bento Box -->
-                <h5 class="fw-bold mb-3" style="color: var(--cs-text-title);"><i class="bi bi-patch-check-fill me-2"
-                        style="color: var(--cs-primary);"></i> Course Highlights</h5>
-                <div class="row g-3">
-                    <div class="col-sm-6">
-                        <div class="p-3 rounded-3 d-flex align-items-center gap-3 h-100"
-                            style="background: var(--cs-bg-card-subtle); border: 1px solid var(--cs-border-light);">
-                            <i class="bi bi-check-lg fs-5 flex-shrink-0" style="color: #10B981;"></i>
-                            <span class="small fw-semibold" style="color: var(--cs-text-body);">Self-paced flexible
-                                schedule</span>
+                <div>
+                    <hr style="border-color: var(--cs-border); margin: 1.75rem 0;">
+
+                    <h5 class="fw-bold mb-3" style="color: var(--cs-text-title);">
+                        <i class="bi bi-patch-check-fill me-2" style="color: var(--cs-primary);"></i>Course Highlights
+                    </h5>
+                    <div class="row g-3">
+                        <div class="col-sm-6">
+                            <div class="p-3 rounded-3 d-flex align-items-center gap-3 h-100"
+                                style="background: var(--cs-bg-card-subtle); border: 1px solid var(--cs-border-light);">
+                                <i class="bi bi-clock-history fs-5 flex-shrink-0" style="color: var(--cs-primary);"></i>
+                                <span class="small fw-semibold" style="color: var(--cs-text-body);">{% if course.duration %}{{ course.duration }}{% else %}Self-paced flexible schedule{% endif %}</span>
+                            </div>
                         </div>
-                    </div>
-                    <div class="col-sm-6">
-                        <div class="p-3 rounded-3 d-flex align-items-center gap-3 h-100"
-                            style="background: var(--cs-bg-card-subtle); border: 1px solid var(--cs-border-light);">
-                            <i class="bi bi-check-lg fs-5 flex-shrink-0" style="color: #10B981;"></i>
-                            <span class="small fw-semibold" style="color: var(--cs-text-body);">Full lifetime access to
-                                resources</span>
+                        <div class="col-sm-6">
+                            <div class="p-3 rounded-3 d-flex align-items-center gap-3 h-100"
+                                style="background: var(--cs-bg-card-subtle); border: 1px solid var(--cs-border-light);">
+                                <i class="bi bi-infinity fs-5 flex-shrink-0" style="color: #10B981;"></i>
+                                <span class="small fw-semibold" style="color: var(--cs-text-body);">Full lifetime access to resources</span>
+                            </div>
                         </div>
-                    </div>
-                    <div class="col-sm-6">
-                        <div class="p-3 rounded-3 d-flex align-items-center gap-3 h-100"
-                            style="background: var(--cs-bg-card-subtle); border: 1px solid var(--cs-border-light);">
-                            <i class="bi bi-check-lg fs-5 flex-shrink-0" style="color: #10B981;"></i>
-                            <span class="small fw-semibold" style="color: var(--cs-text-body);">Direct mentor Q&A
-                                support</span>
+                        <div class="col-sm-6">
+                            <div class="p-3 rounded-3 d-flex align-items-center gap-3 h-100"
+                                style="background: var(--cs-bg-card-subtle); border: 1px solid var(--cs-border-light);">
+                                <i class="bi bi-file-earmark-arrow-down-fill fs-5 flex-shrink-0" style="color: var(--cs-sphere-cyan);"></i>
+                                <span class="small fw-semibold" style="color: var(--cs-text-body);">Downloadable PDF &amp; Word notes</span>
+                            </div>
                         </div>
-                    </div>
-                    <div class="col-sm-6">
-                        <div class="p-3 rounded-3 d-flex align-items-center gap-3 h-100"
-                            style="background: var(--cs-bg-card-subtle); border: 1px solid var(--cs-border-light);">
-                            <i class="bi bi-check-lg fs-5 flex-shrink-0" style="color: #10B981;"></i>
-                            <span class="small fw-semibold" style="color: var(--cs-text-body);">Downloadable learning
-                                material</span>
+                        <div class="col-sm-6">
+                            <div class="p-3 rounded-3 d-flex align-items-center gap-3 h-100"
+                                style="background: var(--cs-bg-card-subtle); border: 1px solid var(--cs-border-light);">
+                                <i class="bi bi-youtube fs-5 flex-shrink-0 text-danger"></i>
+                                <span class="small fw-semibold" style="color: var(--cs-text-body);">Embedded video lessons &amp; guidance</span>
+                            </div>
                         </div>
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- Sticky Enrollment Sidebar -->
+        <!-- Right: Payment & Enrollment Card -->
         <aside class="col-lg-4">
-            <div class="cs-panel p-4 sticky-top" style="top: 96px;">
-                <div class="d-flex align-items-center justify-content-between mb-3 pb-3"
-                    style="border-bottom: 1px solid var(--cs-border-light);">
-                    <span class="small text-uppercase fw-bold"
-                        style="color: var(--cs-text-muted); letter-spacing: 0.07em; font-family: var(--font-mono);">Enrollment
-                        Fee</span>
-                    <div class="fs-2 fw-extrabold" style="font-family: var(--font-mono);">
-                        {% if course.price == 0 %}
-                        <span style="color: #10B981;">Free</span>
+            <div class="cs-panel p-4 h-100 d-flex flex-column justify-content-between">
+                <div>
+                    <div class="d-flex align-items-center justify-content-between mb-3 pb-3"
+                        style="border-bottom: 1px solid var(--cs-border-light);">
+                        <div>
+                            <span class="small text-uppercase fw-bold d-block"
+                                style="color: var(--cs-text-muted); letter-spacing: 0.07em; font-family: var(--font-mono);">Enrollment Fee</span>
+                            <span class="small" style="color: var(--cs-text-muted);">One-time payment</span>
+                        </div>
+                        <div class="fs-2 fw-extrabold" style="font-family: var(--font-mono);">
+                            {% if course.price == 0 %}
+                            <span style="color: #10B981;">Free</span>
+                            {% else %}
+                            <span style="color: var(--cs-primary);">₹{{ course.price|floatformat:2 }}</span>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <div class="d-grid gap-2 mb-4">
+                        {% if user.is_authenticated and user.student_profile %}
+                            {% if course.id in enrolled_course_ids %}
+                            <a href="#course-learning-materials"
+                                class="glass-btn-primary text-center text-decoration-none"
+                                style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); padding: 0.85rem 1rem; border-radius: 12px; font-size: 0.98rem;">
+                                <i class="bi bi-patch-check-fill me-1"></i>Enrolled ✓ · Access Materials
+                            </a>
+                            <a href="{% url 'student:student_dashboard' %}" class="glass-pill-btn w-100 justify-content-center">
+                                <i class="bi bi-speedometer2 me-1"></i>Student Dashboard
+                            </a>
+                            {% elif course.id in cart_course_ids %}
+                            <a href="{% url 'student:cart' %}" class="glass-btn-primary text-center text-decoration-none"
+                                style="padding: 0.85rem 1rem; border-radius: 12px; font-size: 0.98rem;">
+                                <i class="bi bi-cart-check-fill me-1"></i>Go to Cart ({{ cart_count }} · ₹{{ cart_total_amount|floatformat:2 }})
+                            </a>
+                            <form method="POST" action="{% url 'student:remove_from_cart' course.id %}">
+                                {% csrf_token %}
+                                <button type="submit"
+                                    class="glass-pill-btn w-100 justify-content-center text-danger border-danger border-opacity-25">
+                                    <i class="bi bi-trash3 me-1"></i>Remove from Cart
+                                </button>
+                            </form>
+                            {% else %}
+                            <form method="POST" action="{% url 'student:add_to_cart' course.id %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="next" value="{{ request.path }}">
+                                <button type="submit" class="glass-btn-primary w-100 mb-2"
+                                    style="padding: 0.85rem 1rem; border-radius: 12px; font-size: 0.98rem;">
+                                    <i class="bi bi-cart-plus-fill me-1"></i>Add to Cart
+                                </button>
+                                <button type="submit" name="action" value="buy_now"
+                                    class="glass-pill-btn w-100 justify-content-center">
+                                    <i class="bi bi-lightning-charge-fill me-1"></i>Enroll in Course
+                                </button>
+                            </form>
+                            {% endif %}
+                        {% elif user.is_authenticated %}
+                        <a href="#course-learning-materials" class="glass-btn-primary text-center text-decoration-none" style="padding: 0.8rem 1rem; border-radius: 12px;">
+                            <i class="bi bi-folder2-open me-1"></i>Jump to Learning Materials
+                        </a>
+                        <div class="text-center small py-1" style="color: var(--cs-text-muted);">
+                            Signed in as <strong>{{ user.username }}</strong>
+                        </div>
                         {% else %}
-                        <span style="color: var(--cs-primary);">₹{{ course.price }}</span>
+                        <a href="{% url 'student:student_login' %}?next={% url 'student:course_detail' course.id %}"
+                            class="glass-btn-primary d-block text-center text-decoration-none"
+                            style="padding: 0.85rem 1rem; border-radius: 12px;">
+                            <i class="bi bi-box-arrow-in-right me-1"></i>Login to Enroll
+                        </a>
+                        <a href="{% url 'student:student_register' %}" class="glass-pill-btn justify-content-center">
+                            Create Free Student Account
+                        </a>
                         {% endif %}
                     </div>
-                </div>
 
-                <div class="d-grid gap-2 mb-4">
-                    {% if user.is_authenticated and user.student_profile %}
-                    {% if course.id in enrolled_course_ids %}
-                    <a href="{% url 'student:student_dashboard' %}"
-                        class="glass-btn-primary text-center text-decoration-none"
-                        style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); padding: 0.85rem 1rem; border-radius: 12px; font-size: 1rem;">
-                        <i class="bi bi-patch-check-fill me-1"></i> Enrolled ✓
-                    </a>
-                    {% elif course.id in cart_course_ids %}
-                    <a href="{% url 'student:cart' %}" class="glass-btn-primary text-center text-decoration-none"
-                        style="padding: 0.85rem 1rem; border-radius: 12px; font-size: 1rem;">
-                        <i class="bi bi-cart-check-fill me-1"></i> Go to Cart ({{ cart_count }} · ₹{{ cart_total_amount }})
-                    </a>
-                    <form method="POST" action="{% url 'student:remove_from_cart' course.id %}">
-                        {% csrf_token %}
-                        <button type="submit"
-                            class="glass-pill-btn w-100 justify-content-center text-danger border-danger border-opacity-25">
-                            <i class="bi bi-trash3 me-1"></i> Remove from Cart
-                        </button>
-                    </form>
-                    {% else %}
-                    <form method="POST" action="{% url 'student:add_to_cart' course.id %}">
-                        {% csrf_token %}
-                        <input type="hidden" name="next" value="{{ request.path }}">
-                        <button type="submit" class="glass-btn-primary w-100 mb-2"
-                            style="padding: 0.85rem 1rem; border-radius: 12px; font-size: 1rem;">
-                            <i class="bi bi-cart-plus-fill me-1"></i> Add to Cart
-                        </button>
-                        <button type="submit" name="action" value="buy_now"
-                            class="glass-pill-btn w-100 justify-content-center">
-                            <i class="bi bi-lightning-charge-fill me-1"></i> Enroll in Course
-                        </button>
-                    </form>
-                    {% endif %}
-                    {% elif user.is_authenticated %}
-                    <a href="{% url 'student:course_list' %}" class="glass-pill-btn justify-content-center">
-                        Browsing as {{ user.username }}
-                    </a>
-                    {% else %}
-                    <a href="{% url 'student:student_login' %}?next={% url 'student:course_detail' course.id %}"
-                        class="glass-btn-primary d-block text-center text-decoration-none"
-                        style="padding: 0.85rem 1rem; border-radius: 12px;">
-                        <i class="bi bi-box-arrow-in-right me-1"></i> Login to Enroll
-                    </a>
-                    <a href="{% url 'student:student_register' %}" class="glass-pill-btn justify-content-center">
-                        Create Free Student Account
-                    </a>
-                    {% endif %}
-                </div>
-
-                <!-- Instructor Info Box -->
-                <div class="p-3 rounded-3 mb-3"
-                    style="background: var(--cs-bg-card-subtle); border: 1px solid var(--cs-border);">
-                    <span class="small text-uppercase fw-bold d-block mb-2"
-                        style="color: var(--cs-text-muted); letter-spacing: 0.07em; font-family: var(--font-mono);">Instructor</span>
-                    {% if course.instructor %}
-                    <div class="d-flex align-items-center gap-3">
-                        <div
-                            style="width: 44px; height: 44px; border-radius: 12px; background: var(--cs-gradient-sphere); color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 1.3rem;">
-                            <i class="bi bi-person-fill"></i>
+                    <!-- What's Included List -->
+                    <div class="mb-4 small d-flex flex-column gap-2" style="color: var(--cs-text-body);">
+                        <div class="d-flex align-items-center gap-2">
+                            <i class="bi bi-check-circle-fill text-success flex-shrink-0"></i>
+                            <span>{{ course_contents|length }} structured module{{ course_contents|length|pluralize }} included</span>
                         </div>
-                        <div>
-                            <h6 class="fw-bold mb-0" style="color: var(--cs-text-title);">{{ course.instructor.user.get_full_name|default:course.instructor.user.username }}</h6>
-                            <p class="small mb-0" style="color: var(--cs-text-muted);">{{ course.instructor.specialization|default:"Lead Instructor" }}</p>
+                        <div class="d-flex align-items-center gap-2">
+                            <i class="bi bi-check-circle-fill text-success flex-shrink-0"></i>
+                            <span>Secure PDF, DOC &amp; DOCX downloads</span>
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <i class="bi bi-check-circle-fill text-success flex-shrink-0"></i>
+                            <span>Instant access after payment</span>
                         </div>
                     </div>
-                    {% if course.instructor.bio %}
-                    <p class="small mt-2 mb-0 pt-2" style="color: var(--cs-text-body); border-top: 1px solid var(--cs-border-light);">{{ course.instructor.bio|truncatewords:25 }}</p>
-                    {% endif %}
-                    {% else %}
-                    <div class="d-flex align-items-center gap-3">
-                        <div
-                            style="width: 44px; height: 44px; border-radius: 12px; background: var(--cs-gradient-sphere); color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 1.3rem;">
-                            <i class="bi bi-globe-americas"></i>
-                        </div>
-                        <div>
-                            <h6 class="fw-bold mb-0" style="color: var(--cs-text-title);">CourseSphere Academic Faculty
-                            </h6>
-                            <p class="small mb-0" style="color: var(--cs-text-muted);">Verified Course Content</p>
-                        </div>
-                    </div>
-                    {% endif %}
                 </div>
 
-                <!-- Back link -->
-                <div class="text-center pt-2">
-                    <a href="{% url 'student:course_list' %}" class="small fw-semibold"
-                        style="color: var(--cs-primary);">
-                        <i class="bi bi-arrow-left me-1"></i> Back to All Courses
-                    </a>
+                <div>
+                    <!-- Instructor Info Box -->
+                    <div class="p-3 rounded-3 mb-3"
+                        style="background: var(--cs-bg-card-subtle); border: 1px solid var(--cs-border);">
+                        <span class="small text-uppercase fw-bold d-block mb-2"
+                            style="color: var(--cs-text-muted); letter-spacing: 0.07em; font-family: var(--font-mono);">Instructor</span>
+                        {% if course.instructor %}
+                        <div class="d-flex align-items-center gap-3">
+                            <div style="width: 44px; height: 44px; border-radius: 12px; background: var(--cs-gradient-sphere); color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 1.3rem; flex-shrink: 0;">
+                                <i class="bi bi-person-fill"></i>
+                            </div>
+                            <div class="min-w-0">
+                                <h6 class="fw-bold mb-0 text-truncate" style="color: var(--cs-text-title);">{{ course.instructor.user.get_full_name|default:course.instructor.user.username }}</h6>
+                                <p class="small mb-0 text-truncate" style="color: var(--cs-text-muted);">{{ course.instructor.specialization|default:"Lead Instructor" }}</p>
+                            </div>
+                        </div>
+                        {% if course.instructor.bio %}
+                        <p class="small mt-2 mb-0 pt-2" style="color: var(--cs-text-body); border-top: 1px solid var(--cs-border-light);">{{ course.instructor.bio|truncatewords:25 }}</p>
+                        {% endif %}
+                        {% else %}
+                        <div class="d-flex align-items-center gap-3">
+                            <div style="width: 44px; height: 44px; border-radius: 12px; background: var(--cs-gradient-sphere); color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 1.3rem; flex-shrink: 0;">
+                                <i class="bi bi-globe-americas"></i>
+                            </div>
+                            <div class="min-w-0">
+                                <h6 class="fw-bold mb-0" style="color: var(--cs-text-title);">CourseSphere Academic Faculty</h6>
+                                <p class="small mb-0" style="color: var(--cs-text-muted);">Verified Course Content</p>
+                            </div>
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    <div class="text-center pt-1">
+                        <a href="{% url 'student:course_list' %}" class="small fw-semibold text-decoration-none" style="color: var(--cs-primary);">
+                            <i class="bi bi-arrow-left me-1"></i>Back to All Courses
+                        </a>
+                    </div>
                 </div>
             </div>
         </aside>
+    </div>
+
+    <!-- Row 2: Full-Width Course Notes & Video Lessons Section Placed Cleanly Below Payment & Overview -->
+    <div class="row">
+        <div class="col-12">
+            {% include 'includes/course_contents_section.html' with portal_mode='student' contents=course_contents course=course has_access=has_material_access container_margin_class='mt-0' %}
+        </div>
     </div>
 </div>
 {% endblock %}

@@ -4,21 +4,27 @@
     <!-- Instructor Identity & Controls (Student Cobalt/Cyan Palette) -->
     <div class="sidebar-brand d-flex align-items-center justify-content-between gap-2">
         <div class="d-flex align-items-center gap-3 overflow-hidden">
-            <div style="width: 42px; height: 42px; border-radius: 12px; background: var(--cs-gradient-sphere); display: flex; align-items: center; justify-content: center; color: #fff; font-size: 1.25rem; flex-shrink: 0;">
+            <div
+                style="width: 42px; height: 42px; border-radius: 12px; background: var(--cs-gradient-sphere); display: flex; align-items: center; justify-content: center; color: #fff; font-size: 1.25rem; flex-shrink: 0;">
                 <i class="bi bi-person-video3"></i>
             </div>
             <div class="overflow-hidden">
                 <h6 class="fw-bold mb-0 text-truncate" style="font-size: 0.94rem; color: var(--cs-text-title);">
                     {{ instructor.user.get_full_name|default:instructor.user.username }}
                 </h6>
-                <span class="badge" style="background: rgba(0, 205, 204, 0.16); color: var(--cs-primary); border: 1px solid var(--cs-primary-border); font-size: 0.66rem; letter-spacing: 0.06em; font-weight: 700; border-radius: 9999px; padding: 0.18rem 0.5rem; font-family: var(--font-mono);">FACULTY PORTAL</span>
+                <span class="badge"
+                    style="background: rgba(0, 205, 204, 0.16); color: var(--cs-primary); border: 1px solid var(--cs-primary-border); font-size: 0.66rem; letter-spacing: 0.06em; font-weight: 700; border-radius: 9999px; padding: 0.18rem 0.5rem; font-family: var(--font-mono);">FACULTY
+                    PORTAL</span>
             </div>
         </div>
         <div class="d-flex align-items-center gap-1 flex-shrink-0">
-            <button id="themeToggleBtn" type="button" class="theme-toggle-btn" style="width: 34px; height: 34px;" aria-label="Toggle theme" title="Toggle Theme">
+            <button id="themeToggleBtn" type="button" class="theme-toggle-btn" style="width: 34px; height: 34px;"
+                aria-label="Toggle theme" title="Toggle Theme">
                 <i class="bi bi-moon-stars-fill" id="themeToggleIcon"></i>
             </button>
-            <button class="btn glass-pill-btn d-lg-none py-1 px-2" type="button" data-bs-toggle="collapse" data-bs-target="#instructorSidebarNav" aria-expanded="false" aria-controls="instructorSidebarNav" aria-label="Toggle instructor menu">
+            <button class="btn glass-pill-btn d-lg-none py-1 px-2" type="button" data-bs-toggle="collapse"
+                data-bs-target="#instructorSidebarNav" aria-expanded="false" aria-controls="instructorSidebarNav"
+                aria-label="Toggle instructor menu">
                 <i class="bi bi-list fs-5"></i>
             </button>
         </div>
@@ -29,7 +35,8 @@
         <div class="sidebar-heading">Overview</div>
         <ul class="glass-sidebar-nav mb-3">
             <li>
-                <a href="{% url 'instructor:instructor_dashboard' %}" class="nav-link {% if url_name == 'instructor_dashboard' %}active{% endif %}">
+                <a href="{% url 'instructor:instructor_dashboard' %}"
+                    class="nav-link {% if url_name == 'instructor_dashboard' %}active{% endif %}">
                     <i class="bi bi-speedometer2"></i>
                     <span>Dashboard</span>
                 </a>
@@ -39,15 +46,24 @@
         <div class="sidebar-heading">Course Studio</div>
         <ul class="glass-sidebar-nav mb-3">
             <li>
-                <a href="{% url 'instructor:instructor_courses' %}" class="nav-link {% if url_name == 'instructor_courses' or url_name == 'course_detail' or url_name == 'edit_course' %}active{% endif %}">
+                <a href="{% url 'instructor:instructor_courses' %}"
+                    class="nav-link {% if url_name == 'instructor_courses' or url_name == 'course_detail' or url_name == 'edit_course' %}active{% endif %}">
                     <i class="bi bi-journal-bookmark-fill"></i>
                     <span>My Courses</span>
                 </a>
             </li>
             <li>
-                <a href="{% url 'instructor:add_course' %}" class="nav-link {% if url_name == 'add_course' %}active{% endif %}">
+                <a href="{% url 'instructor:add_course' %}"
+                    class="nav-link {% if url_name == 'add_course' %}active{% endif %}">
                     <i class="bi bi-plus-circle-fill"></i>
                     <span>Add Course</span>
+                </a>
+            </li>
+            <li>
+                <a href="{% url 'instructor:add_course_content' %}"
+                    class="nav-link {% if url_name == 'add_course_content' or url_name == 'add_course_content_for_course' or url_name == 'edit_course_content' %}active{% endif %}">
+                    <i class="bi bi-file-earmark-arrow-up-fill"></i>
+                    <span>Add Content</span>
                 </a>
             </li>
         </ul>
@@ -55,7 +71,8 @@
         <div class="sidebar-heading">Account</div>
         <ul class="glass-sidebar-nav mb-3">
             <li>
-                <a href="{% url 'instructor:instructor_profile' %}" class="nav-link {% if url_name == 'instructor_profile' %}active{% endif %}">
+                <a href="{% url 'instructor:instructor_profile' %}"
+                    class="nav-link {% if url_name == 'instructor_profile' %}active{% endif %}">
                     <i class="bi bi-person-badge-fill"></i>
                     <span>Profile</span>
                 </a>
