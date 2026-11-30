@@ -8,7 +8,7 @@ from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from Admin.models import Admin
-from Instructor.models import Instructor, Course
+from Instructor.models import Instructor, Course, CourseContent
 from Student.models import Cart, Enrollment, Order, OrderItem, Student
 
 
@@ -537,6 +537,171 @@ class InstructorDashboardAndCourseTests(TestCase):
         self.assertIsNone(hist_item.course)
         self.assertEqual(hist_item.course_title, 'Temporary Course With Failed Order')
         self.assertTrue(Order.objects.filter(id=failed_order.id).exists())
+
+
+class CourseContentModelTests(TestCase):
+    """Tests for CourseContent relationship, validations, cascade behavior, and Admin registration."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username='content_inst',
+            email='content_inst@example.com',
+            first_name='Content',
+            last_name='Instructor',
+            password='Password@123',
+        )
+        self.instructor = Instructor.objects.create(
+            user=self.user,
+            phone='9876543211',
+            specialization='Backend Systems',
+        )
+        self.course = Course.objects.create(
+            course_title='Django Backend Architecture',
+            description='Deep dive into models, migrations, and API design.',
+            category='Web Development',
+            instructor=self.instructor,
+            price=Decimal('999.00'),
+        )
+
+    def test_multiple_contents_linked_to_course_and_ordered(self):
+        """A single course supports multiple ordered CourseContent entries via course.contents."""
+        first = CourseContent.objects.create(
+            course=self.course,
+            title='Module 1: Models & Migrations',
+            description='Overview of ORM relationships and schema changes.',
+            video_url='https://example.com/videos/module-1',
+        )
+        second = CourseContent.objects.create(
+            course=self.course,
+            title='Module 2: REST APIs',
+            description='Building validated endpoints with clean serializers.',
+            video_url='https://example.com/videos/module-2',
+        )
+
+        contents = list(self.course.contents.all())
+        self.assertEqual(self.course.contents.count(), 2)
+        self.assertEqual(contents, [first, second])
+        self.assertEqual(first.course, self.course)
+        self.assertIsNotNone(first.created_at)
+        self.assertEqual(str(first), 'Django Backend Architecture — Module 1: Models & Migrations')
+
+    def test_course_content_validations_reject_invalid_inputs(self):
+        """Validates title length/whitespace, video URL scheme, empty content, and file checks."""
+        # Short title (< 3 chars)
+        short_title = CourseContent(
+            course=self.course,
+            title='AB',
+            description='Valid lesson description.',
+        )
+        with self.assertRaises(ValidationError) as ctx:
+            short_title.full_clean()
+        self.assertIn('title', ctx.exception.message_dict)
+
+        # Whitespace-only title
+        blank_title = CourseContent(
+            course=self.course,
+            title='   ',
+            description='Valid lesson description.',
+        )
+        with self.assertRaises(ValidationError) as ctx:
+            blank_title.full_clean()
+        self.assertIn('title', ctx.exception.message_dict)
+
+        # Whitespace-only description
+        blank_desc = CourseContent(
+            course=self.course,
+            title='Valid Title',
+            description='   ',
+            video_url='https://example.com/lesson',
+        )
+        with self.assertRaises(ValidationError) as ctx:
+            blank_desc.full_clean()
+        self.assertIn('description', ctx.exception.message_dict)
+
+        # Invalid video_url (bad URL / disallowed scheme)
+        bad_url = CourseContent(
+            course=self.course,
+            title='Valid Title',
+            video_url='ftp://example.com/lesson.mp4',
+        )
+        with self.assertRaises(ValidationError) as ctx:
+            bad_url.full_clean()
+        self.assertIn('video_url', ctx.exception.message_dict)
+
+        # Missing description, notes_file, and video_url
+        empty_resources = CourseContent(
+            course=self.course,
+            title='Valid Empty Module',
+        )
+        with self.assertRaises(ValidationError):
+            empty_resources.full_clean()
+
+        # Disallowed file extension
+        bad_ext_file = SimpleUploadedFile('malware.exe', b'binary', content_type='application/octet-stream')
+        bad_ext_content = CourseContent(
+            course=self.course,
+            title='Valid File Check',
+            notes_file=bad_ext_file,
+        )
+        with self.assertRaises(ValidationError) as ctx:
+            bad_ext_content.full_clean()
+        self.assertIn('notes_file', ctx.exception.message_dict)
+
+        # Oversized notes file (> 20 MB)
+        oversized_file = SimpleUploadedFile('huge_notes.pdf', b'x' * (20 * 1024 * 1024 + 1), content_type='application/pdf')
+        oversized_content = CourseContent(
+            course=self.course,
+            title='Valid Size Check',
+            notes_file=oversized_file,
+        )
+        with self.assertRaises(ValidationError) as ctx:
+            oversized_content.full_clean()
+        self.assertIn('notes_file', ctx.exception.message_dict)
+
+    def test_valid_notes_file_upload_in_temp_media_root(self):
+        """A valid PDF notes upload passes full_clean() and saves cleanly inside MEDIA_ROOT."""
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                pdf_file = SimpleUploadedFile(
+                    'lecture_notes.pdf',
+                    b'%PDF-1.4\n%Valid test PDF bytes\n',
+                    content_type='application/pdf',
+                )
+                content = CourseContent(
+                    course=self.course,
+                    title='Module 3: Lecture Notes',
+                    description='Downloadable PDF handout.',
+                    notes_file=pdf_file,
+                )
+                content.full_clean()
+                content.save()
+
+                self.assertEqual(self.course.contents.count(), 1)
+                self.assertTrue(content.notes_file.name.startswith('courses/notes/'))
+
+    def test_deleting_course_cascades_to_course_contents(self):
+        """Deleting the parent Course removes its dependent CourseContent rows."""
+        CourseContent.objects.create(
+            course=self.course,
+            title='Cascade Lesson 1',
+            video_url='https://example.com/cascade-1',
+        )
+        self.assertEqual(CourseContent.objects.filter(course=self.course).count(), 1)
+
+        course_id = self.course.id
+        self.course.delete()
+        self.assertEqual(CourseContent.objects.filter(course_id=course_id).count(), 0)
+
+    def test_course_content_registered_in_admin_and_course_inline(self):
+        """CourseContent is registered in Django Admin and attached inline on CourseAdmin."""
+        from Instructor.admin import CourseAdmin, CourseContentAdmin, CourseContentInline
+
+        self.assertTrue(admin.site.is_registered(CourseContent))
+        self.assertIsInstance(admin.site._registry[CourseContent], CourseContentAdmin)
+        course_admin = admin.site._registry[Course]
+        self.assertIsInstance(course_admin, CourseAdmin)
+        self.assertIn(CourseContentInline, course_admin.inlines)
+
 
 
 

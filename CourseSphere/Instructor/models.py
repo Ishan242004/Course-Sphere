@@ -5,14 +5,22 @@ from django.core.validators import (
     MinLengthValidator,
     MinValueValidator,
     FileExtensionValidator,
+    URLValidator,
 )
 from django.core.exceptions import ValidationError
 
 
+def _validate_file_size(value, max_bytes: int, message: str):
+    if value and hasattr(value, 'size') and value.size > max_bytes:
+        raise ValidationError(message)
+
+
 def validate_image_size(value):
-    max_size = 5 * 1024 * 1024  # 5 MB
-    if value and hasattr(value, 'size') and value.size > max_size:
-        raise ValidationError("Course image file size cannot exceed 5MB.")
+    _validate_file_size(value, 5 * 1024 * 1024, "Course image file size cannot exceed 5MB.")
+
+
+def validate_notes_file_size(value):
+    _validate_file_size(value, 20 * 1024 * 1024, "Notes file size cannot exceed 20MB.")
 
 
 class Instructor(models.Model):
@@ -204,3 +212,75 @@ def _aliased_course_get_field(field_name):
 
 
 Course._meta.get_field = _aliased_course_get_field
+
+
+class CourseContent(models.Model):
+    """Lesson/module content linked to a Course (supports multiple contents per course)."""
+
+    course = models.ForeignKey(
+        Course,
+        on_delete=models.CASCADE,
+        related_name='contents',
+        verbose_name="Course",
+        help_text="The course to which this content item belongs.",
+    )
+    title = models.CharField(
+        max_length=200,
+        verbose_name="Content Title",
+        validators=[MinLengthValidator(3, message="Content title must be at least 3 characters long.")],
+        help_text="Enter a descriptive lesson or module title (minimum 3 characters).",
+    )
+    description = models.TextField(
+        blank=True,
+        default='',
+        verbose_name="Description",
+        help_text="Lesson summary, learning notes, or instructions.",
+    )
+    notes_file = models.FileField(
+        upload_to='courses/notes/',
+        blank=True,
+        null=True,
+        verbose_name="Notes File",
+        validators=[
+            FileExtensionValidator(
+                allowed_extensions=['pdf', 'doc', 'docx', 'ppt', 'pptx', 'txt', 'md', 'zip'],
+                message="Only pdf, doc, docx, ppt, pptx, txt, md, and zip note files are allowed.",
+            ),
+            validate_notes_file_size,
+        ],
+        help_text="Optional downloadable lecture notes or resource file (max 20MB).",
+    )
+    video_url = models.URLField(
+        max_length=500,
+        blank=True,
+        default='',
+        verbose_name="Video URL",
+        validators=[URLValidator(schemes=['http', 'https'], message="Enter a valid http or https video URL.")],
+        help_text="Optional video lesson URL (http/https).",
+    )
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+        verbose_name="Created At",
+    )
+
+    class Meta:
+        verbose_name = "Course Content"
+        verbose_name_plural = "Course Contents"
+        ordering = ['created_at', 'id']
+
+    def clean(self):
+        super().clean()
+        if self.title and not self.title.strip():
+            raise ValidationError({'title': "Content title cannot be empty or just whitespace."})
+        if self.description and not self.description.strip():
+            raise ValidationError({'description': "Description cannot contain only whitespace."})
+        has_description = bool(self.description and self.description.strip())
+        has_notes = bool(self.notes_file)
+        has_video = bool(self.video_url and self.video_url.strip())
+        if not (has_description or has_notes or has_video):
+            raise ValidationError(
+                "Provide at least a description, notes file, or video URL for course content."
+            )
+
+    def __str__(self):
+        return f"{self.course.course_title} — {self.title}"
