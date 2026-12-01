@@ -649,8 +649,8 @@ class CourseContentModelTests(TestCase):
             bad_ext_content.full_clean()
         self.assertIn('notes_file', ctx.exception.message_dict)
 
-        # Oversized notes file (> 10 MB)
-        oversized_file = SimpleUploadedFile('huge_notes.pdf', b'%PDF-1.4\n' + b'x' * (10 * 1024 * 1024), content_type='application/pdf')
+        # Oversized notes file (> 5 MB)
+        oversized_file = SimpleUploadedFile('huge_notes.pdf', b'%PDF-1.4\n' + b'x' * (5 * 1024 * 1024), content_type='application/pdf')
         oversized_content = CourseContent(
             course=self.course,
             title='Valid Size Check',
@@ -660,8 +660,19 @@ class CourseContentModelTests(TestCase):
             oversized_content.full_clean()
         self.assertIn('notes_file', ctx.exception.message_dict)
 
+        # Non-PDF (.docx) rejected at model level
+        non_pdf_file = SimpleUploadedFile('notes.docx', b'PK\x03\x04DOCX bytes', content_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document')
+        non_pdf_content = CourseContent(
+            course=self.course,
+            title='Non PDF Model Check',
+            notes_file=non_pdf_file,
+        )
+        with self.assertRaises(ValidationError) as ctx:
+            non_pdf_content.full_clean()
+        self.assertIn('notes_file', ctx.exception.message_dict)
+
     def test_valid_notes_file_upload_in_temp_media_root(self):
-        """Valid PDF, DOC, and DOCX uploads pass full_clean() and expose metadata helpers cleanly."""
+        """A valid PDF (<= 5 MB) passes full_clean() and exposes metadata helpers cleanly."""
         with tempfile.TemporaryDirectory() as tmp_media:
             with override_settings(MEDIA_ROOT=tmp_media):
                 pdf_file = SimpleUploadedFile(
@@ -669,35 +680,20 @@ class CourseContentModelTests(TestCase):
                     b'%PDF-1.4\n%Valid test PDF bytes\n',
                     content_type='application/pdf',
                 )
-                doc_file = SimpleUploadedFile(
-                    'handout.doc',
-                    b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1Valid DOC',
-                    content_type='application/msword',
-                )
-                docx_file = SimpleUploadedFile(
-                    'lab.docx',
-                    b'PK\x03\x04Valid DOCX',
-                    content_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-                )
-
-                c_pdf = CourseContent(course=self.course, title='Module 3: PDF Notes', notes_file=pdf_file)
-                c_doc = CourseContent(course=self.course, title='Module 4: DOC Notes', notes_file=doc_file)
-                c_docx = CourseContent(
+                c_pdf = CourseContent(
                     course=self.course,
-                    title='Module 5: DOCX + Video',
-                    notes_file=docx_file,
+                    title='Module 3: PDF Notes',
+                    description='Lecture PDF handout.',
+                    notes_file=pdf_file,
                     video_url='https://www.youtube.com/watch?v=dQw4w9WgXcQ',
                 )
-                for obj in (c_pdf, c_doc, c_docx):
-                    obj.full_clean()
-                    obj.save()
+                c_pdf.full_clean()
+                c_pdf.save()
 
-                self.assertEqual(self.course.contents.count(), 3)
+                self.assertEqual(self.course.contents.count(), 1)
                 self.assertTrue(c_pdf.notes_file.name.startswith('courses/notes/'))
                 self.assertEqual(c_pdf.file_type_label, 'PDF Document')
-                self.assertEqual(c_doc.file_type_label, 'Word Document (.DOC)')
-                self.assertEqual(c_docx.file_type_label, 'Word Document (.DOCX)')
-                self.assertEqual(c_docx.youtube_embed_url, 'https://www.youtube.com/embed/dQw4w9WgXcQ?rel=0')
+                self.assertEqual(c_pdf.youtube_embed_url, 'https://www.youtube.com/embed/dQw4w9WgXcQ?rel=0')
 
     def test_deleting_course_cascades_to_course_contents(self):
         """Deleting the parent Course removes its dependent CourseContent rows."""
@@ -793,10 +789,10 @@ class CompleteCourseCreationAndLearningMaterialsTests(TestCase):
                     b'%PDF-1.4\n%Instructor course handbook PDF\n',
                     content_type='application/pdf',
                 )
-                docx_file = SimpleUploadedFile(
-                    'exercise_workbook.docx',
-                    b'PK\x03\x04Exercise workbook DOCX bytes',
-                    content_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                pdf_file_two = SimpleUploadedFile(
+                    'exercise_workbook.pdf',
+                    b'%PDF-1.7\n%Instructor exercise workbook PDF\n',
+                    content_type='application/pdf',
                 )
                 create_res = self.client.post(
                     reverse('instructor:add_course'),
@@ -808,8 +804,8 @@ class CompleteCourseCreationAndLearningMaterialsTests(TestCase):
                         'status': 'Published',
                         'description': 'Master scalable backend systems with Django and PostgreSQL.',
                         'material_title': 'Module 1: Setup & Architecture',
-                        'material_description': 'Starter PDF guide, exercises, and intro video.',
-                        'notes_file': [pdf_file, docx_file],
+                        'material_description': 'Starter PDF guide, workbook, and intro video.',
+                        'notes_file': [pdf_file, pdf_file_two],
                         'video_url': 'https://youtu.be/kJQP7kiw5Fk',
                     },
                     follow=True,
@@ -824,19 +820,19 @@ class CompleteCourseCreationAndLearningMaterialsTests(TestCase):
                 self.assertEqual(course.duration, '8 Weeks · 24 Hours')
                 self.assertEqual(course.contents.count(), 2)
 
-                # Add extra DOC notes + YouTube video to existing course
-                doc_file = SimpleUploadedFile(
-                    'extra_reading.doc',
-                    b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1Legacy Word reading notes',
-                    content_type='application/msword',
+                # Add extra valid PDF notes + YouTube video to existing course
+                extra_pdf = SimpleUploadedFile(
+                    'extra_reading.pdf',
+                    b'%PDF-1.4\n%Extra async reading PDF bytes\n',
+                    content_type='application/pdf',
                 )
                 add_more_res = self.client.post(
                     reverse('instructor:add_course_content_for_course', args=[course.id]),
                     {
                         'course': course.id,
                         'title': 'Module 2: Async Workers & Signals',
-                        'description': 'Deep dive DOC reading and lecture video.',
-                        'notes_file': doc_file,
+                        'description': 'Deep dive PDF reading and lecture video.',
+                        'notes_file': extra_pdf,
                         'video_url': 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
                     },
                     follow=True,
@@ -844,7 +840,7 @@ class CompleteCourseCreationAndLearningMaterialsTests(TestCase):
                 self.assertRedirects(add_more_res, reverse('instructor:course_detail', args=[course.id]))
                 self.assertContains(add_more_res, 'Module 2: Async Workers &amp; Signals')
                 self.assertContains(add_more_res, 'https://www.youtube.com/embed/dQw4w9WgXcQ?rel=0')
-                self.assertContains(add_more_res, 'Word Document (.DOC)')
+                self.assertContains(add_more_res, 'PDF Document')
                 self.assertEqual(course.contents.count(), 3)
 
                 # Instructor edits own material preserving file
@@ -863,6 +859,53 @@ class CompleteCourseCreationAndLearningMaterialsTests(TestCase):
                 mod2.refresh_from_db()
                 self.assertEqual(mod2.title, 'Module 2: Async Workers Revised')
                 self.assertTrue(bool(mod2.notes_file))
+                saved_filename_before = mod2.notes_file.name
+
+                # Update form rejects invalid extension & >5 MB PDF while preserving existing saved PDF
+                bad_upd_doc = SimpleUploadedFile('rejected.doc', b'\xd0\xcf\x11\xe0Word', content_type='application/msword')
+                upd_bad_res = self.client.post(
+                    reverse('instructor:edit_course_content', args=[mod2.id]),
+                    {
+                        'course': course.id,
+                        'title': 'Should Not Save Bad File',
+                        'notes_file': bad_upd_doc,
+                    },
+                )
+                self.assertEqual(upd_bad_res.status_code, 200)
+                self.assertContains(upd_bad_res, "Only PDF (.pdf) files are allowed for course notes.")
+                mod2.refresh_from_db()
+                self.assertEqual(mod2.notes_file.name, saved_filename_before)
+                self.assertEqual(mod2.title, 'Module 2: Async Workers Revised')
+
+                big_upd_pdf = SimpleUploadedFile('too_large.pdf', b'%PDF-1.4\n' + b'a' * (5 * 1024 * 1024), content_type='application/pdf')
+                upd_big_res = self.client.post(
+                    reverse('instructor:edit_course_content', args=[mod2.id]),
+                    {
+                        'course': course.id,
+                        'title': 'Should Not Save Big File',
+                        'notes_file': big_upd_pdf,
+                    },
+                )
+                self.assertEqual(upd_big_res.status_code, 200)
+                self.assertContains(upd_big_res, "Notes PDF file size cannot exceed 5MB.")
+                mod2.refresh_from_db()
+                self.assertEqual(mod2.notes_file.name, saved_filename_before)
+
+                # Instructor updates content with a valid replacement PDF (<= 5 MB)
+                replacement_pdf = SimpleUploadedFile('mod2_v2.pdf', b'%PDF-1.7\n%Revised module 2 PDF\n', content_type='application/pdf')
+                upd_ok_res = self.client.post(
+                    reverse('instructor:edit_course_content', args=[mod2.id]),
+                    {
+                        'course': course.id,
+                        'title': 'Module 2: Async Workers v2',
+                        'description': 'Replaced PDF cleanly.',
+                        'notes_file': replacement_pdf,
+                    },
+                    follow=True,
+                )
+                self.assertRedirects(upd_ok_res, reverse('instructor:course_detail', args=[course.id]))
+                mod2.refresh_from_db()
+                self.assertIn('mod2_v2', mod2.notes_file.name)
 
                 # Instructor deletes one material cleanly
                 first_item = course.contents.first()
@@ -885,23 +928,25 @@ class CompleteCourseCreationAndLearningMaterialsTests(TestCase):
         )
         add_url = reverse('instructor:add_course_content')
 
-        # 1. Invalid extensions
-        for filename in ['script.exe', 'plain.txt', 'archive.zip']:
+        # 1. Invalid extensions (including Word .doc/.docx, executables, text, archives)
+        for filename in ['script.exe', 'plain.txt', 'archive.zip', 'notes.doc', 'notes.docx', 'slide.jpg']:
             bad_file = SimpleUploadedFile(filename, b'not allowed bytes', content_type='application/octet-stream')
             res = self.client.post(add_url, {'course': course.id, 'title': 'Bad Extension', 'notes_file': bad_file})
             self.assertEqual(res.status_code, 200)
-            self.assertContains(res, "Only PDF (.pdf) and Word (.doc, .docx) files are allowed.")
+            self.assertContains(res, "Only PDF (.pdf) files are allowed for course notes.")
 
-        # 2. Spoofed PDF/DOC/DOCX magic bytes
-        for filename, body, msg in [
-            ('fake.pdf', b'NOT_PDF', "Invalid PDF file content."),
-            ('fake.docx', b'NOT_ZIP', "Invalid Word (.docx) file content."),
-            ('fake.doc', b'NOT_OLE', "Invalid Word (.doc) file content."),
+        # 2. Spoofed PDF content (non-PDF signature & HTML disguised as PDF) & bad MIME type
+        for bad_pdf in [
+            SimpleUploadedFile('fake.pdf', b'NOT_PDF_CONTENT', content_type='application/pdf'),
+            SimpleUploadedFile('polyglot.pdf', b'%PDF-1.4\n<html><script>alert(1)</script></html>', content_type='application/pdf'),
+            SimpleUploadedFile('badmime.pdf', b'%PDF-1.4\n%Valid header wrong mime', content_type='text/html'),
         ]:
-            spoof = SimpleUploadedFile(filename, body)
-            res = self.client.post(add_url, {'course': course.id, 'title': 'Spoofed File', 'notes_file': spoof})
+            res = self.client.post(add_url, {'course': course.id, 'title': 'Spoofed PDF File', 'notes_file': bad_pdf})
             self.assertEqual(res.status_code, 200)
-            self.assertContains(res, msg)
+            self.assertTrue(
+                b"Invalid PDF file content." in res.content
+                or b"Unsupported file type" in res.content
+            )
 
         # 3. Empty file
         empty_pdf = SimpleUploadedFile('empty.pdf', b'', content_type='application/pdf')
@@ -909,11 +954,26 @@ class CompleteCourseCreationAndLearningMaterialsTests(TestCase):
         self.assertEqual(empty_res.status_code, 200)
         self.assertContains(empty_res, "The submitted file is empty.")
 
-        # 4. File exceeding 10 MB
-        oversized = SimpleUploadedFile('too_big.pdf', b'%PDF-1.4\n' + b'0' * (10 * 1024 * 1024), content_type='application/pdf')
+        # 4. File exceeding 5 MB (both on content upload and course update form)
+        oversized = SimpleUploadedFile('too_big.pdf', b'%PDF-1.4\n' + b'0' * (5 * 1024 * 1024), content_type='application/pdf')
         big_res = self.client.post(add_url, {'course': course.id, 'title': 'Oversized File', 'notes_file': oversized})
         self.assertEqual(big_res.status_code, 200)
-        self.assertContains(big_res, "Each uploaded file size cannot exceed 10MB.")
+        self.assertContains(big_res, "Notes PDF file size cannot exceed 5MB.")
+
+        oversized_course_edit = SimpleUploadedFile('too_big_edit.pdf', b'%PDF-1.4\n' + b'0' * (5 * 1024 * 1024), content_type='application/pdf')
+        course_edit_big_res = self.client.post(
+            reverse('instructor:edit_course', args=[course.id]),
+            {
+                'course_title': course.course_title,
+                'category': course.category,
+                'price': '199.00',
+                'status': 'Published',
+                'description': course.description,
+                'notes_file': oversized_course_edit,
+            },
+        )
+        self.assertEqual(course_edit_big_res.status_code, 200)
+        self.assertContains(course_edit_big_res, "Notes PDF file size cannot exceed 5MB.")
 
         # 5. Unsafe and invalid video URLs
         for bad_url in [
@@ -965,11 +1025,11 @@ class CompleteCourseCreationAndLearningMaterialsTests(TestCase):
                     duration='12 Weeks',
                     price=Decimal('499.00'),
                     status='Published',
-                    description='Complete full-stack learning program with PDF/DOCX notes and videos.',
+                    description='Complete full-stack learning program with PDF notes and videos.',
                     instructor=self.instructor_a,
                 )
                 pdf_bytes = b'%PDF-1.4\n%Full Stack Handout Bytes\n'
-                docx_bytes = b'PK\x03\x04Full Stack DOCX Lab Bytes'
+                pdf2_bytes = b'%PDF-1.7\n%Full Stack PDF Workbook Bytes\n'
                 pdf_item = CourseContent.objects.create(
                     course=course,
                     title='Lesson 1: Architecture Slides & Video',
@@ -977,13 +1037,13 @@ class CompleteCourseCreationAndLearningMaterialsTests(TestCase):
                     notes_file=SimpleUploadedFile('architecture.pdf', pdf_bytes, content_type='application/pdf'),
                     video_url='https://www.youtube.com/watch?v=dQw4w9WgXcQ',
                 )
-                docx_item = CourseContent.objects.create(
+                pdf2_item = CourseContent.objects.create(
                     course=course,
                     title='Lesson 2: Practice Workbook',
                     notes_file=SimpleUploadedFile(
-                        'workbook.docx',
-                        docx_bytes,
-                        content_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                        'workbook.pdf',
+                        pdf2_bytes,
+                        content_type='application/pdf',
                     ),
                 )
                 Enrollment.objects.create(
@@ -995,7 +1055,7 @@ class CompleteCourseCreationAndLearningMaterialsTests(TestCase):
 
                 detail_url = reverse('student:course_detail', args=[course.id])
                 dl_pdf_url = reverse('student:download_course_content', args=[pdf_item.id])
-                dl_docx_url = reverse('student:download_course_content', args=[docx_item.id])
+                dl_pdf2_url = reverse('student:download_course_content', args=[pdf2_item.id])
 
                 # 1. Anonymous user redirected to login on download & sees locked preview on detail
                 anon_dl = self.client.get(dl_pdf_url)
@@ -1015,15 +1075,14 @@ class CompleteCourseCreationAndLearningMaterialsTests(TestCase):
                 self.assertNotContains(unenr_detail, dl_pdf_url)
                 self.client.logout()
 
-                # 3. Enrolled student sees embedded YouTube iframe, file types, filenames, and downloads both files
+                # 3. Enrolled student sees embedded YouTube iframe, PDF labels, filenames, and downloads both files
                 self.client.login(username='stu_enrolled', password='Password123')
                 enr_detail = self.client.get(detail_url)
                 self.assertEqual(enr_detail.status_code, 200)
                 self.assertContains(enr_detail, 'https://www.youtube.com/embed/dQw4w9WgXcQ?rel=0')
                 self.assertContains(enr_detail, 'PDF Document')
-                self.assertContains(enr_detail, 'Word Document (.DOCX)')
                 self.assertContains(enr_detail, dl_pdf_url)
-                self.assertContains(enr_detail, dl_docx_url)
+                self.assertContains(enr_detail, dl_pdf2_url)
                 html_text = enr_detail.content.decode('utf-8')
                 self.assertLess(html_text.index('Enrollment Fee'), html_text.index('id="course-learning-materials"'))
 
@@ -1032,9 +1091,9 @@ class CompleteCourseCreationAndLearningMaterialsTests(TestCase):
                 self.assertIn('attachment;', pdf_dl_res['Content-Disposition'])
                 self.assertEqual(b''.join(pdf_dl_res.streaming_content), pdf_bytes)
 
-                docx_dl_res = self.client.get(dl_docx_url)
-                self.assertEqual(docx_dl_res.status_code, 200)
-                self.assertEqual(b''.join(docx_dl_res.streaming_content), docx_bytes)
+                pdf2_dl_res = self.client.get(dl_pdf2_url)
+                self.assertEqual(pdf2_dl_res.status_code, 200)
+                self.assertEqual(b''.join(pdf2_dl_res.streaming_content), pdf2_bytes)
 
 
 

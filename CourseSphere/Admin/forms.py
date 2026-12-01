@@ -81,7 +81,7 @@ class CourseForm(BaseCourseWithMaterialsForm):
 
 
 class AdminCourseContentForm(InstructorCourseContentForm):
-    """Admin form to add/edit PDF, DOC, DOCX notes and video URLs on any course."""
+    """Admin form to add/edit PDF course notes and video URLs on any course."""
 
     def __init__(self, *args, initial_course=None, **kwargs):
         kwargs['allow_all_courses'] = True

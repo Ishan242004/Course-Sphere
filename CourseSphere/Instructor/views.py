@@ -385,7 +385,7 @@ def _handle_instructor_content_form(request, instructor, *, initial_course=None,
         'is_edit_content': instance is not None,
         'has_courses': owned_courses.exists(),
         'action_title': f"Edit Learning Material: {instance.title}" if instance else 'Add Learning Materials & Video',
-        'subtitle': 'Upload PDF, DOC, or DOCX study notes and attach a YouTube/video lesson URL.',
+        'subtitle': 'Upload PDF lecture notes (max 5MB) and attach a YouTube/video lesson URL.',
         'button_text': 'Save Material Changes' if instance else 'Save Materials',
         'back_url': back_url,
         'back_label': back_label,
@@ -394,7 +394,7 @@ def _handle_instructor_content_form(request, instructor, *, initial_course=None,
 
 @instructor_required
 def instructor_add_course_content(request, course_id=None):
-    """Add PDF/DOC/DOCX notes and/or video URLs strictly to a course owned by the instructor."""
+    """Add PDF notes and/or video URLs strictly to a course owned by the instructor."""
     instructor = request.user.instructor_profile
     initial_course = None
     if course_id is not None:

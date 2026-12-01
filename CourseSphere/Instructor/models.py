@@ -252,12 +252,12 @@ class CourseContent(models.Model):
         verbose_name="Notes File",
         validators=[
             FileExtensionValidator(
-                allowed_extensions=['pdf', 'doc', 'docx'],
-                message="Only PDF (.pdf) and Word (.doc, .docx) files are allowed.",
+                allowed_extensions=['pdf'],
+                message="Only PDF (.pdf) files are allowed for course notes.",
             ),
             validate_notes_file_size,
         ],
-        help_text="Optional downloadable lecture notes or document (PDF, DOC, DOCX — max 10MB).",
+        help_text="Optional downloadable lecture notes (PDF only — max 5MB).",
     )
     video_url = models.URLField(
         max_length=500,

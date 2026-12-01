@@ -1,8 +1,8 @@
 <div class="row g-3 cs-materials-upload-block">
     <div class="col-12">
         <label for="{{ notes_field.id_for_label }}" class="form-label fw-semibold" style="color: var(--cs-text-body);">
-            <i class="bi bi-file-earmark-arrow-up-fill me-1" style="color: var(--cs-primary);"></i>
-            Course Notes &amp; Study Documents (PDF, DOC, DOCX)
+            <i class="bi bi-file-earmark-pdf-fill text-danger me-1"></i>
+            Course Notes (PDF Only)
         </label>
 
         {% if existing_content and existing_content.notes_file %}
@@ -37,20 +37,14 @@
              style="border: 2px dashed var(--cs-primary-border); background: var(--cs-bg-card-subtle); transition: border-color 0.2s ease, background-color 0.2s ease; cursor: pointer;">
             <div class="d-flex justify-content-center align-items-center gap-2 mb-2">
                 <span class="badge rounded-pill px-3 py-2" style="background: rgba(239, 68, 68, 0.12); color: #EF4444; border: 1px solid rgba(239, 68, 68, 0.28);">
-                    <i class="bi bi-file-earmark-pdf-fill me-1"></i> PDF
-                </span>
-                <span class="badge rounded-pill px-3 py-2" style="background: rgba(46, 103, 255, 0.12); color: var(--cs-primary); border: 1px solid var(--cs-primary-border);">
-                    <i class="bi bi-file-earmark-word-fill me-1"></i> DOC
-                </span>
-                <span class="badge rounded-pill px-3 py-2" style="background: rgba(0, 205, 204, 0.14); color: #00a8a8; border: 1px solid rgba(0, 205, 204, 0.35);">
-                    <i class="bi bi-file-earmark-word-fill me-1"></i> DOCX
+                    <i class="bi bi-file-earmark-pdf-fill me-1"></i> PDF Only (.pdf)
                 </span>
             </div>
             <div class="fw-semibold small mb-1" style="color: var(--cs-text-title);">
-                Drag &amp; drop one or multiple PDF / Word documents here, or choose files below
+                Drag &amp; drop one or multiple PDF files here, or choose files below
             </div>
             <div class="small mb-3" style="color: var(--cs-text-muted);">
-                Accepted formats: <code>.pdf</code>, <code>.doc</code>, <code>.docx</code> · Max size: <strong>10 MB per file</strong>
+                Accepted format: <code>.pdf</code> only · Max size: <strong>5 MB per file</strong>
             </div>
             <div class="mx-auto" style="max-width: 520px;">
                 {{ notes_field }}
@@ -104,15 +98,14 @@
                     return;
                 }
                 listEl.innerHTML = '';
+                const MAX_BYTES = 5 * 1024 * 1024;
                 Array.from(files).forEach(function (file) {
                     const ext = (file.name.split('.').pop() || '').toLowerCase();
                     const isPdf = ext === 'pdf';
-                    const isWord = ext === 'doc' || ext === 'docx';
-                    const iconClass = isPdf
+                    const tooLarge = file.size > MAX_BYTES;
+                    const iconClass = isPdf && !tooLarge
                         ? 'bi-file-earmark-pdf-fill text-danger'
-                        : isWord
-                            ? 'bi-file-earmark-word-fill text-primary'
-                            : 'bi-exclamation-triangle-fill text-warning';
+                        : 'bi-exclamation-triangle-fill text-warning';
                     const sizeKb = (file.size / 1024).toFixed(1);
                     const sizeLabel = file.size >= 1024 * 1024
                         ? (file.size / (1024 * 1024)).toFixed(2) + ' MB'
@@ -128,15 +121,19 @@
                     icon.className = 'bi ' + iconClass + ' fs-6 flex-shrink-0';
                     const nameSpan = document.createElement('span');
                     nameSpan.className = 'fw-semibold text-truncate';
-                    nameSpan.style.color = 'var(--cs-text-title)';
+                    nameSpan.style.color = (!isPdf || tooLarge) ? '#dc3545' : 'var(--cs-text-title)';
                     nameSpan.textContent = file.name;
                     left.appendChild(icon);
                     left.appendChild(nameSpan);
 
                     const right = document.createElement('span');
                     right.className = 'flex-shrink-0';
-                    right.style.cssText = 'color: var(--cs-text-muted); font-family: var(--font-mono); font-size: 0.75rem;';
-                    right.textContent = sizeLabel;
+                    right.style.cssText = 'color: ' + ((!isPdf || tooLarge) ? '#dc3545' : 'var(--cs-text-muted)') + '; font-family: var(--font-mono); font-size: 0.75rem;';
+                    right.textContent = !isPdf
+                        ? sizeLabel + ' · PDF only'
+                        : tooLarge
+                            ? sizeLabel + ' · Max 5 MB'
+                            : sizeLabel;
 
                     row.appendChild(left);
                     row.appendChild(right);

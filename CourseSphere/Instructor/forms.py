@@ -245,7 +245,7 @@ class ResetPasswordForm(forms.Form):
 
 
 class BaseCourseWithMaterialsForm(forms.ModelForm):
-    """Shared Course create/update form supporting duration, thumbnail, notes (PDF/DOC/DOCX), and video URL."""
+    """Shared Course create/update form supporting duration, thumbnail, PDF notes, and video URL."""
 
     course_title = forms.CharField(
         max_length=200,
@@ -402,7 +402,7 @@ class BaseCourseWithMaterialsForm(forms.ModelForm):
         has_media_errors = ('notes_file' in self.errors) or ('video_url' in self.errors)
         if (material_title or material_desc) and not notes_files and not video_url and not has_media_errors:
             raise forms.ValidationError(
-                "Please upload PDF/DOC/DOCX notes or enter a valid video URL for the added learning material."
+                "Please upload PDF notes or enter a valid video URL for the added learning material."
             )
         return cleaned_data
 
@@ -508,7 +508,7 @@ class InstructorProfileForm(forms.Form):
 
 
 class InstructorCourseContentForm(forms.ModelForm):
-    """Add or update PDF/DOC/DOCX course notes and video URLs (reusable across Instructor and Admin)."""
+    """Add or update PDF course notes and video URLs (reusable across Instructor and Admin)."""
 
     course = forms.ModelChoiceField(
         queryset=Course.objects.none(),
@@ -618,7 +618,7 @@ class InstructorCourseContentForm(forms.ModelForm):
 
         if not new_files and not has_existing_file and not video_url and not has_media_errors:
             raise forms.ValidationError(
-                "Please upload at least one PDF/DOC/DOCX file or provide a valid video URL (or both)."
+                "Please upload at least one PDF file or provide a valid video URL (or both)."
             )
         return cleaned_data
 
@@ -652,11 +652,15 @@ class InstructorCourseContentForm(forms.ModelForm):
             item.title = title
             item.description = description
             item.video_url = video_url
+            exclude_fields = None
             if new_files:
                 item.notes_file = new_files[0]
             elif clear_notes:
                 item.notes_file = None
-            item.full_clean()
+            elif item.notes_file and not item.is_pdf:
+                # Preserve untouched legacy non-PDF records while enforcing PDF-only on any new upload.
+                exclude_fields = ['notes_file']
+            item.full_clean(exclude=exclude_fields)
             item.save()
 
             created_extras = []

@@ -243,7 +243,7 @@ def _handle_admin_content_form(request, *, initial_course=None, instance=None):
         'is_edit_content': instance is not None,
         'has_courses': all_courses.exists(),
         'action_title': f"Edit Material: {instance.title}" if instance else 'Add Course Learning Materials',
-        'subtitle': 'Upload PDF, DOC, or DOCX study notes and attach YouTube/video lessons for any course.',
+        'subtitle': 'Upload PDF lecture notes (max 5MB) and attach YouTube/video lessons for any course.',
         'button_text': 'Save Material Changes' if instance else 'Save Materials',
         'back_url': back_url,
         'back_label': back_label,

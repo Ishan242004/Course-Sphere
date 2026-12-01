@@ -59,7 +59,7 @@
                     <div>
                         <h1 class="display-6 fw-extrabold mb-1" style="color: var(--cs-text-title);">{{ action_title }}</h1>
                         <p class="mb-0" style="color: var(--cs-text-muted);">
-                            {{ subtitle|default:"Configure curriculum details, duration, pricing, media, PDF/Word notes, and video lessons." }}
+                            {{ subtitle|default:"Configure curriculum details, duration, pricing, media, PDF notes, and video lessons." }}
                         </p>
                     </div>
                     <div>
@@ -137,14 +137,14 @@
                         </div>
                     </div>
 
-                    <!-- Content Section 2: Upload PDF/DOC/DOCX & Video URL -->
+                    <!-- Content Section 2: Upload PDF Notes & Video URL -->
                     <div class="cs-form-section-row">
                         <div>
                             <span class="badge mb-2" style="background: rgba(0, 205, 204, 0.12); color: #00cdcc; border: 1px solid rgba(0, 205, 204, 0.3); font-size: 0.74rem; padding: 0.32rem 0.7rem; border-radius: 8px; font-family: var(--font-mono);">
                                 <i class="bi bi-cloud-arrow-up me-1"></i> Section 2
                             </span>
-                            <h5 class="fw-bold mb-1" style="color: var(--cs-text-title);">Documents &amp; Video Lesson</h5>
-                            <p class="small mb-0" style="color: var(--cs-text-muted);">Upload PDF/Word notes (up to 10 MB each), attach a video URL, or both.</p>
+                            <h5 class="fw-bold mb-1" style="color: var(--cs-text-title);">Notes &amp; Video Lesson</h5>
+                            <p class="small mb-0" style="color: var(--cs-text-muted);">Upload PDF lecture notes (max 5 MB per file), attach a video URL, or both.</p>
                         </div>
                         {% include 'includes/course_materials_upload_section.html' with notes_field=form.notes_file video_field=form.video_url existing_content=content_item clear_notes_field=form.clear_notes %}
                     </div>
@@ -290,7 +290,7 @@
                                 <i class="bi bi-collection-play-fill me-1"></i> Section 4
                             </span>
                             <h5 class="fw-bold mb-1" style="color: var(--cs-text-title);">Learning Materials (Optional)</h5>
-                            <p class="small mb-0" style="color: var(--cs-text-muted);">Attach initial PDF/Word notes and a YouTube/video lesson directly with this course.</p>
+                            <p class="small mb-0" style="color: var(--cs-text-muted);">Attach initial PDF lecture notes (max 5 MB) and a YouTube/video lesson directly with this course.</p>
                         </div>
 
                         <div class="d-flex flex-column gap-3">

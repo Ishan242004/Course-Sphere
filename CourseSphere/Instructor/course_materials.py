@@ -9,10 +9,11 @@ from django.core.validators import URLValidator
 from django.db import transaction
 from django.http import FileResponse, Http404
 
-MAX_NOTES_FILE_SIZE = 10 * 1024 * 1024  # 10 MB per file
-ALLOWED_NOTES_EXTENSIONS = ('pdf', 'doc', 'docx')
+MAX_NOTES_FILE_SIZE = 5 * 1024 * 1024  # 5 MB max per PDF file
+ALLOWED_NOTES_EXTENSIONS = ('pdf',)
 ALLOWED_VIDEO_SCHEMES = ('http', 'https')
 
+_PDF_HEADER_RE = re.compile(rb'^%PDF-[12]\.[0-9]')
 _YOUTUBE_ID_RE = re.compile(r'^[A-Za-z0-9_-]{11}$')
 _UNSAFE_MIME_PREFIXES = ('image/', 'video/', 'audio/')
 _UNSAFE_EXACT_MIMES = {
@@ -20,10 +21,16 @@ _UNSAFE_EXACT_MIMES = {
     'application/xhtml+xml',
     'application/javascript',
     'text/javascript',
+    'text/csv',
+    'text/xml',
+    'application/xml',
+    'application/json',
     'application/x-msdownload',
     'application/x-dosexec',
     'application/x-sh',
     'application/zip',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 }
 _YOUTUBE_HOSTS = {
     'youtube.com',
@@ -37,46 +44,50 @@ _YOUTUBE_HOSTS = {
 
 
 def validate_learning_material_file(uploaded_file):
-    """Validate extension (.pdf, .doc, .docx), max size (10 MB), MIME type, and file header."""
+    """Validate that uploaded course notes are valid PDF documents at most 5 MB in size."""
     if not uploaded_file:
         return
 
     filename = getattr(uploaded_file, 'name', '') or ''
     ext = os.path.splitext(filename)[1].lstrip('.').lower()
     if ext not in ALLOWED_NOTES_EXTENSIONS:
-        raise ValidationError("Only PDF (.pdf) and Word (.doc, .docx) files are allowed.")
+        raise ValidationError("Only PDF (.pdf) files are allowed for course notes.")
 
     size = getattr(uploaded_file, 'size', None)
     if size is not None:
         if size == 0:
             raise ValidationError("The submitted file is empty.")
         if size > MAX_NOTES_FILE_SIZE:
-            raise ValidationError("Each uploaded file size cannot exceed 10MB.")
+            raise ValidationError("Notes PDF file size cannot exceed 5MB.")
 
     content_type = (getattr(uploaded_file, 'content_type', '') or '').split(';')[0].strip().lower()
     if content_type and (
         content_type.startswith(_UNSAFE_MIME_PREFIXES) or content_type in _UNSAFE_EXACT_MIMES
     ):
-        raise ValidationError(f"Unsupported MIME type '{content_type}' for a .{ext.upper()} document.")
+        raise ValidationError(f"Unsupported file type '{content_type}'. Only PDF (.pdf) files are allowed.")
 
-    # Verify magic bytes when readable so renamed executables/text files are rejected cleanly
+    # Verify actual file content starts with a valid PDF signature (%PDF-1.x / %PDF-2.x)
+    # and contains no spoofed HTML markup disguised with a .pdf extension.
     if hasattr(uploaded_file, 'read'):
+        was_closed = getattr(uploaded_file, 'closed', False)
         try:
+            if was_closed and hasattr(uploaded_file, 'open'):
+                uploaded_file.open('rb')
             if hasattr(uploaded_file, 'seek'):
                 uploaded_file.seek(0)
-            header = uploaded_file.read(16) or b''
+            sample = uploaded_file.read(1024) or b''
         finally:
-            if hasattr(uploaded_file, 'seek'):
+            if was_closed and hasattr(uploaded_file, 'close'):
+                uploaded_file.close()
+            elif hasattr(uploaded_file, 'seek'):
                 uploaded_file.seek(0)
 
-        if ext == 'pdf' and not header.startswith(b'%PDF-'):
+        cleaned_sample = sample.lstrip(b'\xef\xbb\xbf \t\r\n')
+        if len(cleaned_sample) <= 8 or not _PDF_HEADER_RE.match(cleaned_sample):
             raise ValidationError("Invalid PDF file content. Please upload a valid PDF document.")
-        if ext == 'docx' and not header.startswith(b'PK'):
-            raise ValidationError("Invalid Word (.docx) file content. Please upload a valid DOCX document.")
-        if ext == 'doc' and not (
-            header.startswith(b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1') or header.startswith(b'{\\rtf')
-        ):
-            raise ValidationError("Invalid Word (.doc) file content. Please upload a valid DOC document.")
+        lowered_sample = cleaned_sample.lower()
+        if b'<!doctype html' in lowered_sample or b'<html' in lowered_sample or b'<script' in lowered_sample:
+            raise ValidationError("Invalid PDF file content. Please upload a valid PDF document.")
 
 
 def validate_notes_file_size(value):
@@ -152,7 +163,7 @@ class MultipleFileInput(forms.ClearableFileInput):
 
 
 class MultipleFileField(forms.FileField):
-    """Form field accepting zero, one, or multiple uploaded learning material documents."""
+    """Form field accepting zero, one, or multiple uploaded PDF notes documents."""
 
     def __init__(self, *args, **kwargs):
         kwargs.setdefault(
@@ -161,7 +172,7 @@ class MultipleFileField(forms.FileField):
                 attrs={
                     'class': 'form-control cs-material-file-input',
                     'multiple': True,
-                    'accept': '.pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                    'accept': '.pdf,application/pdf',
                 }
             ),
         )

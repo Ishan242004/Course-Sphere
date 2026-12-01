@@ -434,18 +434,18 @@ class AdminCourseMaterialsAndVideoTests(TestCase):
                 self.assertEqual(dl_res.status_code, 200)
                 self.assertEqual(b''.join(dl_res.streaming_content), b'%PDF-1.4\n%Admin uploaded syllabus guide\n')
 
-    def test_admin_creates_course_with_doc_and_docx_notes(self):
+    def test_admin_creates_course_with_multiple_pdfs_and_rejects_doc_docx_and_oversized(self):
         with tempfile.TemporaryDirectory() as tmp_media:
             with override_settings(MEDIA_ROOT=tmp_media):
-                doc_file = SimpleUploadedFile(
-                    'module_notes.doc',
-                    b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1Legacy Word binary header',
-                    content_type='application/msword',
+                pdf_one = SimpleUploadedFile(
+                    'module_1_notes.pdf',
+                    b'%PDF-1.4\n%Valid module 1 PDF bytes\n',
+                    content_type='application/pdf',
                 )
-                docx_file = SimpleUploadedFile(
-                    'practice_sheet.docx',
-                    b'PK\x03\x04Modern OOXML Word content',
-                    content_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                pdf_two = SimpleUploadedFile(
+                    'practice_sheet.pdf',
+                    b'%PDF-1.7\n%Valid practice PDF bytes\n',
+                    content_type='application/pdf',
                 )
                 res = self.client.post(
                     reverse('admin_portal:add_course'),
@@ -457,7 +457,7 @@ class AdminCourseMaterialsAndVideoTests(TestCase):
                         'status': 'Published',
                         'description': 'Technical writing, specifications, and architectural review.',
                         'material_title': 'Starter Templates',
-                        'notes_file': [doc_file, docx_file],
+                        'notes_file': [pdf_one, pdf_two],
                     },
                     follow=True,
                 )
@@ -467,8 +467,47 @@ class AdminCourseMaterialsAndVideoTests(TestCase):
                 course = Course.objects.get(course_title='Enterprise Documentation Workshop')
                 contents = list(course.contents.all())
                 self.assertEqual(len(contents), 2)
-                self.assertEqual(contents[0].file_extension, 'DOC')
-                self.assertEqual(contents[1].file_extension, 'DOCX')
+                self.assertEqual(contents[0].file_extension, 'PDF')
+                self.assertEqual(contents[1].file_extension, 'PDF')
+
+                # Admin course edit & material upload reject Word (.doc/.docx) and >5 MB PDFs cleanly
+                bad_docx = SimpleUploadedFile(
+                    'rejected.docx',
+                    b'PK\x03\x04Modern OOXML Word content',
+                    content_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                )
+                edit_bad_ext = self.client.post(
+                    reverse('admin_portal:edit_course', args=[course.id]),
+                    {
+                        'course_title': 'Enterprise Documentation Workshop',
+                        'category': 'Business',
+                        'price': '0.00',
+                        'status': 'Published',
+                        'description': 'Technical writing, specifications, and architectural review.',
+                        'notes_file': bad_docx,
+                    },
+                )
+                self.assertEqual(edit_bad_ext.status_code, 200)
+                self.assertContains(edit_bad_ext, "Only PDF (.pdf) files are allowed for course notes.")
+                self.assertEqual(course.contents.count(), 2)
+
+                oversized_pdf = SimpleUploadedFile(
+                    'oversized.pdf',
+                    b'%PDF-1.4\n' + b'0' * (5 * 1024 * 1024),
+                    content_type='application/pdf',
+                )
+                edit_content_big = self.client.post(
+                    reverse('admin_portal:edit_course_content', args=[contents[0].id]),
+                    {
+                        'course': course.id,
+                        'title': contents[0].title,
+                        'notes_file': oversized_pdf,
+                    },
+                )
+                self.assertEqual(edit_content_big.status_code, 200)
+                self.assertContains(edit_content_big, "Notes PDF file size cannot exceed 5MB.")
+                contents[0].refresh_from_db()
+                self.assertIn('module_1_notes', contents[0].notes_file.name)
 
     def test_admin_can_manage_materials_on_any_instructors_course_and_rejects_bad_inputs(self):
         course = Course.objects.create(
@@ -488,7 +527,7 @@ class AdminCourseMaterialsAndVideoTests(TestCase):
             'video_url': 'javascript:alert(1)',
         })
         self.assertEqual(bad_res.status_code, 200)
-        self.assertContains(bad_res, "Only PDF (.pdf) and Word (.doc, .docx) files are allowed.")
+        self.assertContains(bad_res, "Only PDF (.pdf) files are allowed for course notes.")
         self.assertContains(bad_res, "Enter a valid video URL starting with http:// or https://.")
         self.assertEqual(course.contents.count(), 0)
 
