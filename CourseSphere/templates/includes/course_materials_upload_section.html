@@ -18,10 +18,29 @@
                     <div class="small" style="color: var(--cs-text-muted);">{{ existing_content.file_type_label }} · Current uploaded file</div>
                 </div>
             </div>
-            <div class="d-flex align-items-center gap-3">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                {% if portal_mode == 'instructor' %}
+                <button type="button" class="glass-pill-btn py-1 px-3 small"
+                    data-bs-toggle="modal" data-bs-target="#contentPreviewModal"
+                    data-content-title="{{ existing_content.title }}"
+                    data-course-title="{{ existing_content.course.course_title }}"
+                    data-upload-date="{{ existing_content.created_at|date:'M d, Y' }}"
+                    data-description="{{ existing_content.description }}"
+                    data-youtube-embed="{{ existing_content.youtube_embed_url|default:'' }}"
+                    data-video-url="{{ existing_content.video_url }}"
+                    data-pdf-url="{% url 'instructor:preview_course_content' existing_content.id %}?raw=1"
+                    data-pdf-name="{{ existing_content.filename }}"
+                    data-download-url="{% url 'instructor:download_course_content' existing_content.id %}">
+                    <i class="bi bi-eye me-1"></i> Preview
+                </button>
+                <a href="{% url 'instructor:download_course_content' existing_content.id %}" class="glass-pill-btn py-1 px-3 small">
+                    <i class="bi bi-download me-1"></i> Download
+                </a>
+                {% else %}
                 <a href="{% url 'student:download_course_content' existing_content.id %}" class="glass-pill-btn py-1 px-3 small">
                     <i class="bi bi-download me-1"></i> Download
                 </a>
+                {% endif %}
                 {% if clear_notes_field %}
                 <label class="form-check d-inline-flex align-items-center gap-2 mb-0" style="cursor: pointer;">
                     {{ clear_notes_field }}

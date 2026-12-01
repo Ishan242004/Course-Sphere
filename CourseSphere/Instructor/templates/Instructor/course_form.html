@@ -6,10 +6,13 @@
 <div class="cs-panel p-4 mb-4">
     <nav aria-label="breadcrumb" class="mb-2">
         <ol class="breadcrumb glass-breadcrumb mb-0 align-items-center">
-            <li class="breadcrumb-item"><a href="{% url 'home' %}"><i class="bi bi-house-door-fill me-1"></i> Home</a>
-            </li>
+            <li class="breadcrumb-item"><a href="{% url 'home' %}"><i class="bi bi-house-door-fill me-1"></i> Home</a></li>
             <li class="breadcrumb-item"><a href="{% url 'instructor:instructor_dashboard' %}">Dashboard</a></li>
+            {% if form_mode == 'content' %}
+            <li class="breadcrumb-item"><a href="{% url 'instructor:instructor_contents' %}">Course Contents</a></li>
+            {% else %}
             <li class="breadcrumb-item"><a href="{% url 'instructor:instructor_courses' %}">My Courses</a></li>
+            {% endif %}
             <li class="breadcrumb-item active" aria-current="page">{{ action_title }}</li>
         </ol>
     </nav>
@@ -43,6 +46,7 @@
 
     <form method="POST" enctype="multipart/form-data" novalidate>
         {% csrf_token %}
+        {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
 
         {% if form.non_field_errors %}
         <div class="alert alert-danger glass-alert d-flex align-items-center gap-2 mb-4" role="alert">
@@ -95,7 +99,7 @@
                 <h5 class="fw-bold mb-1" style="color: var(--cs-text-title);">Notes &amp; Video Lesson</h5>
                 <p class="small mb-0" style="color: var(--cs-text-muted);">Upload PDF lecture notes (max 5 MB per file), attach a video URL, or provide both.</p>
             </div>
-            {% include 'includes/course_materials_upload_section.html' with notes_field=form.notes_file video_field=form.video_url existing_content=content_item clear_notes_field=form.clear_notes %}
+            {% include 'includes/course_materials_upload_section.html' with notes_field=form.notes_file video_field=form.video_url existing_content=content_item clear_notes_field=form.clear_notes portal_mode='instructor' %}
         </div>
         {% else %}
         <!-- Section 1: Core Details -->
@@ -219,13 +223,13 @@
         </div>
         {% endif %}
 
-        <div class="d-flex flex-wrap justify-content-end gap-3 pt-4 mt-3"
+        <div class="d-flex flex-column-reverse flex-sm-row justify-content-sm-end gap-2 gap-sm-3 pt-4 mt-3"
             style="border-top: 1px solid var(--cs-border-light);">
             <a href="{% if back_url %}{{ back_url }}{% else %}{% url 'instructor:instructor_courses' %}{% endif %}"
-                class="glass-pill-btn px-4 py-2 d-inline-flex align-items-center gap-2">
+                class="glass-pill-btn px-4 py-2 d-inline-flex align-items-center justify-content-center gap-2">
                 <i class="bi bi-x-circle"></i> Cancel
             </a>
-            <button type="submit" class="glass-btn-primary px-5 py-2 d-inline-flex align-items-center gap-2"
+            <button type="submit" class="glass-btn-primary px-5 py-2 d-inline-flex align-items-center justify-content-center gap-2"
                 style="font-weight: 700;" {% if form_mode == 'content' and not has_courses %}disabled{% endif %}>
                 <i class="bi bi-check-circle-fill"></i> {{ button_text }}
             </button>

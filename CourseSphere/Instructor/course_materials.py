@@ -1,3 +1,4 @@
+import mimetypes
 import os
 import re
 from urllib.parse import parse_qs, urlparse
@@ -8,6 +9,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
 from django.db import transaction
 from django.http import FileResponse, Http404
+from django.utils.http import url_has_allowed_host_and_scheme
 
 MAX_NOTES_FILE_SIZE = 5 * 1024 * 1024  # 5 MB max per PDF file
 ALLOWED_NOTES_EXTENSIONS = ('pdf',)
@@ -300,8 +302,20 @@ def user_can_access_course_materials(user, course) -> bool:
     return False
 
 
-def serve_protected_course_content_file(content) -> FileResponse:
-    """Safely open and stream an uploaded CourseContent notes file as an attachment download."""
+def get_safe_redirect_url(request, *, allowed_prefix: str = '/', default: str = '') -> str:
+    """Return a validated relative redirect target from POST/GET 'next', or default."""
+    candidate = (request.POST.get('next') or request.GET.get('next') or '').strip()
+    if (
+        candidate
+        and url_has_allowed_host_and_scheme(candidate, allowed_hosts={request.get_host()})
+        and candidate.startswith(allowed_prefix)
+    ):
+        return candidate
+    return default
+
+
+def serve_protected_course_content_file(content, *, as_attachment: bool = True) -> FileResponse:
+    """Safely open and stream an uploaded CourseContent notes file for download or inline preview."""
     if not content.notes_file:
         raise Http404("No document is attached to this course content.")
     try:
@@ -310,7 +324,16 @@ def serve_protected_course_content_file(content) -> FileResponse:
         raise Http404("Requested learning material file could not be found.") from exc
 
     safe_filename = os.path.basename(content.notes_file.name) or f"course_material_{content.id}"
-    return FileResponse(file_handle, as_attachment=True, filename=safe_filename)
+    guessed_type, _ = mimetypes.guess_type(safe_filename)
+    if safe_filename.lower().endswith('.pdf'):
+        guessed_type = 'application/pdf'
+    response_kwargs = {
+        'as_attachment': as_attachment,
+        'filename': safe_filename,
+    }
+    if guessed_type:
+        response_kwargs['content_type'] = guessed_type
+    return FileResponse(file_handle, **response_kwargs)
 
 
 def emit_course_material_messages(request, material_summary: dict | None) -> None:

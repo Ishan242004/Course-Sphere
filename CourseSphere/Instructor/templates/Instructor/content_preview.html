@@ -1,0 +1,120 @@
+{% extends 'Instructor/instructor_base.html' %}
+
+{% block title %}{{ content.title }} — Content Preview{% endblock %}
+
+{% block instructor_content %}
+<div class="cs-panel p-4 mb-4">
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb glass-breadcrumb mb-0 align-items-center">
+            <li class="breadcrumb-item"><a href="{% url 'home' %}"><i class="bi bi-house-door-fill me-1"></i> Home</a></li>
+            <li class="breadcrumb-item"><a href="{% url 'instructor:instructor_dashboard' %}">Dashboard</a></li>
+            <li class="breadcrumb-item"><a href="{% url 'instructor:instructor_contents' %}">Course Contents</a></li>
+            <li class="breadcrumb-item active" aria-current="page">{{ content.title|truncatechars:35 }}</li>
+        </ol>
+    </nav>
+
+    <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+        <div class="min-w-0">
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                <a href="{% url 'instructor:course_detail' course.id %}" class="course-filter-pill text-decoration-none">{{ course.course_title }}</a>
+                {% if content.notes_file %}
+                <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25">
+                    <i class="bi bi-file-earmark-pdf-fill me-1"></i>{{ content.file_type_label }}
+                </span>
+                {% endif %}
+                {% if content.video_url %}
+                <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25">
+                    <i class="bi bi-youtube me-1"></i>Video Lesson
+                </span>
+                {% endif %}
+            </div>
+            <h1 class="fw-extrabold mb-1 text-break" style="font-size: 1.65rem; color: var(--cs-text-title);">{{ content.title }}</h1>
+            <div class="small" style="color: var(--cs-text-muted); font-family: var(--font-mono);">
+                <i class="bi bi-calendar3 me-1"></i>Uploaded {{ content.created_at|date:"M d, Y · H:i" }}
+            </div>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{{ back_url }}" class="glass-pill-btn py-2 px-3">
+                <i class="bi bi-arrow-left"></i> Back
+            </a>
+            {% if content.notes_file %}
+            <a href="{% url 'instructor:download_course_content' content.id %}" class="glass-btn-primary py-2 px-3">
+                <i class="bi bi-download"></i> Download PDF
+            </a>
+            {% endif %}
+            <a href="{% url 'instructor:edit_course_content' content.id %}?next={{ request.get_full_path|urlencode }}" class="glass-pill-btn py-2 px-3" style="color: var(--cs-primary) !important; border-color: var(--cs-primary-border) !important;">
+                <i class="bi bi-pencil-square"></i> Edit
+            </a>
+            <button type="button" class="glass-pill-btn py-2 px-3 text-danger border-danger border-opacity-25"
+                data-bs-toggle="modal" data-bs-target="#contentDeleteModal"
+                data-delete-url="{% url 'instructor:delete_course_content' content.id %}"
+                data-content-title="{{ content.title }}"
+                data-course-title="{{ course.course_title }}"
+                data-pdf-name="{{ content.filename }}"
+                data-has-video="{% if content.video_url %}1{% else %}0{% endif %}"
+                data-next-url="{% url 'instructor:instructor_contents' %}">
+                <i class="bi bi-trash3"></i> Delete
+            </button>
+        </div>
+    </div>
+</div>
+
+{% if content.description %}
+<div class="cs-panel p-4 mb-4">
+    <h5 class="fw-bold mb-2" style="color: var(--cs-text-title);">
+        <i class="bi bi-card-text me-2" style="color: var(--cs-primary);"></i>Lesson Summary
+    </h5>
+    <p class="small mb-0" style="color: var(--cs-text-body); line-height: 1.7; white-space: pre-line;">{{ content.description }}</p>
+</div>
+{% endif %}
+
+{% if content.video_url %}
+<div class="cs-panel p-4 mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h5 class="fw-bold mb-0" style="color: var(--cs-text-title);">
+            <i class="bi bi-youtube text-danger me-2"></i>Video Lesson
+        </h5>
+        <a href="{{ content.video_url }}" target="_blank" rel="noopener noreferrer" class="glass-pill-btn py-1 px-3 small" style="color: #10B981 !important; border-color: rgba(16, 185, 129, 0.35) !important;">
+            <i class="bi bi-box-arrow-up-right me-1"></i>Open Video URL
+        </a>
+    </div>
+    {% if content.youtube_embed_url %}
+    <div class="ratio ratio-16x9 rounded-3 overflow-hidden shadow-sm" style="border: 1px solid var(--cs-border); background: #0B1220;">
+        <iframe src="{{ content.youtube_embed_url }}" title="{{ content.title }}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+    </div>
+    {% else %}
+    <div class="glass-inner-card p-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div class="small text-break" style="font-family: var(--font-mono); color: var(--cs-text-body);">{{ content.video_url }}</div>
+        <a href="{{ content.video_url }}" target="_blank" rel="noopener noreferrer" class="glass-btn-primary py-2 px-4 small flex-shrink-0">
+            <i class="bi bi-play-circle-fill me-1"></i>Watch External Video
+        </a>
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+
+{% if content.notes_file %}
+<div class="cs-panel p-4 mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div class="min-w-0">
+            <h5 class="fw-bold mb-1" style="color: var(--cs-text-title);">
+                <i class="bi bi-file-earmark-pdf-fill text-danger me-2"></i>Lecture Notes Preview
+            </h5>
+            <div class="small text-break" style="color: var(--cs-text-muted);">{{ content.filename }}</div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'instructor:preview_course_content' content.id %}?raw=1" target="_blank" rel="noopener noreferrer" class="glass-pill-btn py-2 px-3 small">
+                <i class="bi bi-box-arrow-up-right me-1"></i>Open in New Tab
+            </a>
+            <a href="{% url 'instructor:download_course_content' content.id %}" class="glass-btn-primary py-2 px-3 small">
+                <i class="bi bi-download me-1"></i>Download PDF
+            </a>
+        </div>
+    </div>
+    <div class="rounded-3 overflow-hidden" style="border: 1px solid var(--cs-border); height: 65vh; min-height: 400px; background: var(--cs-bg-card-subtle);">
+        <iframe src="{% url 'instructor:preview_course_content' content.id %}?raw=1" title="{{ content.filename }}" class="w-100 h-100 border-0"></iframe>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

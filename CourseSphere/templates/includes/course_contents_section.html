@@ -24,9 +24,14 @@
             <i class="bi bi-plus-circle-fill me-1"></i> Add Notes / Video
         </a>
         {% elif portal_mode == 'instructor' %}
-        <a href="{% url 'instructor:add_course_content_for_course' course.id %}" class="glass-btn-primary py-2 px-3 small flex-shrink-0">
-            <i class="bi bi-plus-circle-fill me-1"></i> Add Notes / Video
-        </a>
+        <div class="d-flex flex-wrap gap-2 flex-shrink-0">
+            <a href="{% url 'instructor:instructor_contents' %}?course={{ course.id }}" class="glass-pill-btn py-2 px-3 small">
+                <i class="bi bi-collection-play-fill me-1"></i> View Content Table
+            </a>
+            <a href="{% url 'instructor:add_course_content_for_course' course.id %}" class="glass-btn-primary py-2 px-3 small">
+                <i class="bi bi-plus-circle-fill me-1"></i> Add Notes / Video
+            </a>
+        </div>
         {% endif %}
     </div>
 
@@ -61,27 +66,60 @@
                             <i class="bi bi-calendar3 me-1"></i>{{ item.created_at|date:"M d, Y" }}
                         </span>
                         {% if portal_mode == 'admin' %}
+                        <button type="button" class="glass-pill-btn py-1 px-2 small" title="Preview Material"
+                            data-bs-toggle="modal" data-bs-target="#contentPreviewModal"
+                            data-content-title="{{ item.title }}"
+                            data-course-title="{{ course.course_title }}"
+                            data-upload-date="{{ item.created_at|date:'M d, Y' }}"
+                            data-description="{{ item.description }}"
+                            data-youtube-embed="{{ item.youtube_embed_url|default:'' }}"
+                            data-video-url="{{ item.video_url }}"
+                            data-pdf-url="{% if item.notes_file %}{% url 'admin_portal:preview_course_content' item.id %}{% endif %}"
+                            data-pdf-name="{{ item.filename }}"
+                            data-download-url="{% if item.notes_file %}{% url 'student:download_course_content' item.id %}{% endif %}"
+                            data-edit-url="{% url 'admin_portal:edit_course_content' item.id %}">
+                            <i class="bi bi-eye"></i>
+                        </button>
                         <a href="{% url 'admin_portal:edit_course_content' item.id %}" class="glass-pill-btn py-1 px-2 small" title="Edit Material">
                             <i class="bi bi-pencil-square"></i>
                         </a>
-                        <form method="POST" action="{% url 'admin_portal:delete_course_content' item.id %}" class="d-inline"
-                              onsubmit="return confirm('Delete learning material \'{{ item.title|escapejs }}\'?');">
-                            {% csrf_token %}
-                            <button type="submit" class="glass-pill-btn py-1 px-2 small text-danger border-danger border-opacity-25" title="Delete Material">
-                                <i class="bi bi-trash3"></i>
-                            </button>
-                        </form>
+                        <button type="button" class="glass-pill-btn py-1 px-2 small text-danger border-danger border-opacity-25" title="Delete Material"
+                            data-bs-toggle="modal" data-bs-target="#contentDeleteModal"
+                            data-delete-url="{% url 'admin_portal:delete_course_content' item.id %}"
+                            data-content-title="{{ item.title }}"
+                            data-course-title="{{ course.course_title }}"
+                            data-pdf-name="{{ item.filename }}"
+                            data-has-video="{% if item.video_url %}1{% else %}0{% endif %}">
+                            <i class="bi bi-trash3"></i>
+                        </button>
                         {% elif portal_mode == 'instructor' %}
+                        <button type="button" class="glass-pill-btn py-1 px-2 small" title="Preview Material"
+                            data-bs-toggle="modal" data-bs-target="#contentPreviewModal"
+                            data-content-title="{{ item.title }}"
+                            data-course-title="{{ course.course_title }}"
+                            data-upload-date="{{ item.created_at|date:'M d, Y' }}"
+                            data-description="{{ item.description }}"
+                            data-youtube-embed="{{ item.youtube_embed_url|default:'' }}"
+                            data-video-url="{{ item.video_url }}"
+                            data-pdf-url="{% if item.notes_file %}{% url 'instructor:preview_course_content' item.id %}?raw=1{% endif %}"
+                            data-pdf-name="{{ item.filename }}"
+                            data-download-url="{% if item.notes_file %}{% url 'instructor:download_course_content' item.id %}{% endif %}"
+                            data-preview-page-url="{% url 'instructor:preview_course_content' item.id %}?next={{ request.get_full_path|urlencode }}"
+                            data-edit-url="{% url 'instructor:edit_course_content' item.id %}?next={{ request.get_full_path|urlencode }}">
+                            <i class="bi bi-eye"></i>
+                        </button>
                         <a href="{% url 'instructor:edit_course_content' item.id %}" class="glass-pill-btn py-1 px-2 small" title="Edit Material">
                             <i class="bi bi-pencil-square"></i>
                         </a>
-                        <form method="POST" action="{% url 'instructor:delete_course_content' item.id %}" class="d-inline"
-                              onsubmit="return confirm('Delete learning material \'{{ item.title|escapejs }}\'?');">
-                            {% csrf_token %}
-                            <button type="submit" class="glass-pill-btn py-1 px-2 small text-danger border-danger border-opacity-25" title="Delete Material">
-                                <i class="bi bi-trash3"></i>
-                            </button>
-                        </form>
+                        <button type="button" class="glass-pill-btn py-1 px-2 small text-danger border-danger border-opacity-25" title="Delete Material"
+                            data-bs-toggle="modal" data-bs-target="#contentDeleteModal"
+                            data-delete-url="{% url 'instructor:delete_course_content' item.id %}"
+                            data-content-title="{{ item.title }}"
+                            data-course-title="{{ course.course_title }}"
+                            data-pdf-name="{{ item.filename }}"
+                            data-has-video="{% if item.video_url %}1{% else %}0{% endif %}">
+                            <i class="bi bi-trash3"></i>
+                        </button>
                         {% endif %}
                     </div>
                 </div>
@@ -124,7 +162,7 @@
                                     <div class="small" style="color: var(--cs-text-muted);">{{ item.file_type_label }} · Course Study Material</div>
                                 </div>
                             </div>
-                            <a href="{% url 'student:download_course_content' item.id %}" class="glass-btn-primary w-100 py-2 px-3 small">
+                            <a href="{% if portal_mode == 'instructor' %}{% url 'instructor:download_course_content' item.id %}{% else %}{% url 'student:download_course_content' item.id %}{% endif %}" class="glass-btn-primary w-100 py-2 px-3 small">
                                 <i class="bi bi-download me-1"></i>Download {{ item.file_extension }} Notes
                             </a>
                         </div>
@@ -156,7 +194,7 @@
                             <span class="fw-semibold text-break" style="color: var(--cs-text-title);">{{ item.filename }}</span>
                             <span class="small flex-shrink-0" style="color: var(--cs-text-muted);">({{ item.file_type_label }})</span>
                         </div>
-                        <a href="{% url 'student:download_course_content' item.id %}" class="glass-btn-primary py-2 px-4 small flex-shrink-0">
+                        <a href="{% if portal_mode == 'instructor' %}{% url 'instructor:download_course_content' item.id %}{% else %}{% url 'student:download_course_content' item.id %}{% endif %}" class="glass-btn-primary py-2 px-4 small flex-shrink-0">
                             <i class="bi bi-download me-1"></i>Download {{ item.file_extension }}
                         </a>
                     </div>

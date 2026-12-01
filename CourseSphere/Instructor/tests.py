@@ -1096,6 +1096,240 @@ class CompleteCourseCreationAndLearningMaterialsTests(TestCase):
                 self.assertEqual(b''.join(pdf2_dl_res.streaming_content), pdf2_bytes)
 
 
+class InstructorContentFrontendTests(TestCase):
+    """Verify Instructor Course Content listing, filters, modals, preview, download, edit, delete, and isolation."""
+
+    def setUp(self):
+        self.client = Client()
+
+        self.user_a = User.objects.create_user(
+            username='cnt_prof_a',
+            email='cnt_a@coursesphere.com',
+            first_name='Arjun',
+            last_name='Rao',
+            password='Password123',
+        )
+        self.instructor_a = Instructor.objects.create(
+            user=self.user_a,
+            phone='9811100001',
+            specialization='Data Science',
+        )
+
+        self.user_b = User.objects.create_user(
+            username='cnt_prof_b',
+            email='cnt_b@coursesphere.com',
+            first_name='Divya',
+            last_name='Sen',
+            password='Password123',
+        )
+        self.instructor_b = Instructor.objects.create(
+            user=self.user_b,
+            phone='9811100002',
+            specialization='Design',
+        )
+
+        self.stu_user = User.objects.create_user(
+            username='cnt_stu',
+            email='cnt_stu@example.com',
+            password='Password123',
+        )
+        self.student = Student.objects.create(user=self.stu_user, phone='9822200001', roll_number='STU-C1')
+
+        self.course_a1 = Course.objects.create(
+            course_title='Applied Statistics 101',
+            category='Analytics',
+            duration='6 Weeks',
+            price=Decimal('299.00'),
+            status='Published',
+            description='Quantitative statistics and hypothesis testing workflows.',
+            instructor=self.instructor_a,
+        )
+        self.course_a2 = Course.objects.create(
+            course_title='Python Automation Studio',
+            category='Programming',
+            duration='4 Weeks',
+            price=Decimal('0.00'),
+            status='Draft',
+            description='Automate files, APIs, and reports using Python.',
+            instructor=self.instructor_a,
+        )
+        self.course_b1 = Course.objects.create(
+            course_title='Private Design Systems',
+            category='UI/UX',
+            duration='5 Weeks',
+            price=Decimal('399.00'),
+            status='Published',
+            description='Confidential course owned by Instructor B.',
+            instructor=self.instructor_b,
+        )
+        self.content_b1 = CourseContent.objects.create(
+            course=self.course_b1,
+            title='Confidential Figma Tokens',
+            video_url='https://www.youtube.com/watch?v=9bZkp7q19f0',
+        )
+
+    def test_content_listing_displays_real_db_fields_responsive_views_and_filters(self):
+        self.client.login(username='cnt_prof_a', password='Password123')
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                c1 = CourseContent.objects.create(
+                    course=self.course_a1,
+                    title='Week 1 Probability Handbook',
+                    description='Introduces axioms and distributions.',
+                    notes_file=SimpleUploadedFile('prob_week1.pdf', b'%PDF-1.4\n%Prob\n', content_type='application/pdf'),
+                    video_url='https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+                )
+                c2 = CourseContent.objects.create(
+                    course=self.course_a2,
+                    title='CLI Task Runner Video',
+                    video_url='https://youtu.be/kJQP7kiw5Fk',
+                )
+
+                list_url = reverse('instructor:instructor_contents')
+                res = self.client.get(list_url)
+                self.assertEqual(res.status_code, 200)
+                self.assertTemplateUsed(res, 'Instructor/content_list.html')
+
+                # Displays course title, content title, notes filename, video URL, upload date, desktop table + mobile cards
+                self.assertContains(res, 'Applied Statistics 101')
+                self.assertContains(res, 'Week 1 Probability Handbook')
+                self.assertContains(res, 'prob_week1.pdf')
+                self.assertContains(res, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ')
+                self.assertContains(res, c1.created_at.strftime('%b %d, %Y'))
+                self.assertContains(res, 'table-responsive d-none d-lg-block')
+                self.assertContains(res, 'd-lg-none p-3')
+
+                # Action buttons & modals for Add Content, Preview, Download, Edit, Delete
+                self.assertContains(res, reverse('instructor:add_course_content'))
+                self.assertContains(res, reverse('instructor:preview_course_content', args=[c1.id]))
+                self.assertContains(res, reverse('instructor:download_course_content', args=[c1.id]))
+                self.assertContains(res, reverse('instructor:edit_course_content', args=[c1.id]))
+                self.assertContains(res, reverse('instructor:delete_course_content', args=[c1.id]))
+                self.assertContains(res, 'id="contentPreviewModal"')
+                self.assertContains(res, 'id="contentDeleteModal"')
+
+                # Strict ownership isolation: Instructor B's content never leaks
+                self.assertNotContains(res, 'Confidential Figma Tokens')
+                self.assertNotContains(res, 'Private Design Systems')
+
+                # Search, course filter, and type filter work against real DB data
+                res_course = self.client.get(list_url, {'course': self.course_a2.id})
+                self.assertContains(res_course, 'CLI Task Runner Video')
+                self.assertNotContains(res_course, 'Week 1 Probability Handbook')
+
+                res_pdf = self.client.get(list_url, {'type': 'pdf'})
+                self.assertContains(res_pdf, 'Week 1 Probability Handbook')
+                self.assertNotContains(res_pdf, 'CLI Task Runner Video')
+
+                res_search = self.client.get(list_url, {'q': 'Runner'})
+                self.assertContains(res_search, 'CLI Task Runner Video')
+                self.assertNotContains(res_search, 'Week 1 Probability Handbook')
+
+                # Filtering by another instructor's course returns zero results safely
+                res_foreign = self.client.get(list_url, {'course': self.course_b1.id})
+                self.assertEqual(res_foreign.status_code, 200)
+                self.assertContains(res_foreign, 'No Course Content Found')
+
+    def test_preview_download_add_edit_delete_and_security_isolation(self):
+        # 1. Guest and student are blocked from instructor content endpoints
+        self.assertRedirects(
+            self.client.get(reverse('instructor:instructor_contents')),
+            f"{reverse('instructor:instructor_login')}?next={reverse('instructor:instructor_contents')}",
+        )
+        self.client.login(username='cnt_stu', password='Password123')
+        stu_res = self.client.get(reverse('instructor:instructor_contents'), follow=True)
+        self.assertContains(stu_res, "Only instructors can access the instructor portal.")
+        self.client.logout()
+
+        # 2. Instructor A adds, previews, downloads, edits, and deletes with next redirect back to content list
+        self.client.login(username='cnt_prof_a', password='Password123')
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                pdf_bytes = b'%PDF-1.4\n%Statistics Notes Content\n'
+                pdf_upload = SimpleUploadedFile('stats_mod1.pdf', pdf_bytes, content_type='application/pdf')
+                list_url = reverse('instructor:instructor_contents')
+
+                add_res = self.client.post(
+                    reverse('instructor:add_course_content'),
+                    {
+                        'course': self.course_a1.id,
+                        'title': 'Module 1 Slides',
+                        'description': 'Slide deck and lecture recording.',
+                        'notes_file': pdf_upload,
+                        'video_url': 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+                        'next': list_url,
+                    },
+                    follow=True,
+                )
+                self.assertRedirects(add_res, list_url)
+                self.assertContains(add_res, 'Module 1 Slides')
+                self.assertContains(add_res, 'stats_mod1')
+
+                item = CourseContent.objects.get(course=self.course_a1, title='Module 1 Slides')
+
+                # Full preview page & raw inline PDF stream (X-Frame-Options SAMEORIGIN)
+                preview_page = self.client.get(reverse('instructor:preview_course_content', args=[item.id]))
+                self.assertEqual(preview_page.status_code, 200)
+                self.assertTemplateUsed(preview_page, 'Instructor/content_preview.html')
+                self.assertContains(preview_page, 'https://www.youtube.com/embed/dQw4w9WgXcQ?rel=0')
+
+                preview_raw = self.client.get(f"{reverse('instructor:preview_course_content', args=[item.id])}?raw=1")
+                self.assertEqual(preview_raw.status_code, 200)
+                self.assertEqual(preview_raw.get('X-Frame-Options'), 'SAMEORIGIN')
+                self.assertIn('inline;', preview_raw['Content-Disposition'])
+                self.assertEqual(b''.join(preview_raw.streaming_content), pdf_bytes)
+
+                # Instructor portal attachment download
+                dl_res = self.client.get(reverse('instructor:download_course_content', args=[item.id]))
+                self.assertEqual(dl_res.status_code, 200)
+                self.assertIn('attachment;', dl_res['Content-Disposition'])
+                self.assertEqual(b''.join(dl_res.streaming_content), pdf_bytes)
+
+                # Edit content with invalid PDF keeps form errors as Bootstrap alerts and blocks save
+                bad_edit = self.client.post(
+                    reverse('instructor:edit_course_content', args=[item.id]),
+                    {
+                        'course': self.course_a1.id,
+                        'title': 'Module 1 Slides Bad File',
+                        'notes_file': SimpleUploadedFile('bad.txt', b'plain', content_type='text/plain'),
+                        'next': list_url,
+                    },
+                )
+                self.assertEqual(bad_edit.status_code, 200)
+                self.assertContains(bad_edit, "Only PDF (.pdf) files are allowed for course notes.")
+
+                # Valid edit redirects back to content listing with success alert
+                ok_edit = self.client.post(
+                    reverse('instructor:edit_course_content', args=[item.id]),
+                    {
+                        'course': self.course_a1.id,
+                        'title': 'Module 1 Slides Updated',
+                        'description': 'Updated overview.',
+                        'video_url': 'https://youtu.be/kJQP7kiw5Fk',
+                        'next': list_url,
+                    },
+                    follow=True,
+                )
+                self.assertRedirects(ok_edit, list_url)
+                self.assertContains(ok_edit, 'Module 1 Slides Updated')
+                self.assertContains(ok_edit, 'alert-success')
+
+                # Cross-instructor isolation blocks preview & download for Instructor B's content
+                self.assertEqual(self.client.get(reverse('instructor:preview_course_content', args=[self.content_b1.id])).status_code, 404)
+                self.assertEqual(self.client.get(reverse('instructor:download_course_content', args=[self.content_b1.id])).status_code, 404)
+
+                # Deleting via confirmation form POST deletes DB row and redirects back with alert
+                del_res = self.client.post(
+                    reverse('instructor:delete_course_content', args=[item.id]),
+                    {'next': list_url},
+                    follow=True,
+                )
+                self.assertRedirects(del_res, list_url)
+                self.assertContains(del_res, "has been deleted.")
+                self.assertFalse(CourseContent.objects.filter(id=item.id).exists())
+
+
+
 
 
 

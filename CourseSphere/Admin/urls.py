@@ -10,6 +10,7 @@ urlpatterns = [
     path('courses/', views.course_list, name='course_list'),
     path('courses/add/', views.add_course, name='add_course'),
     path('courses/content/add/', views.add_course_content, name='add_course_content'),
+    path('courses/content/<int:content_id>/preview/', views.preview_course_content, name='preview_course_content'),
     path('courses/content/<int:content_id>/edit/', views.edit_course_content, name='edit_course_content'),
     path('courses/content/<int:content_id>/delete/', views.delete_course_content, name='delete_course_content'),
     path('courses/<int:course_id>/', views.course_detail, name='course_detail'),

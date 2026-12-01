@@ -27,6 +27,10 @@
                 teach on CourseSphere.</p>
         </div>
         <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'instructor:instructor_contents' %}" class="glass-pill-btn d-inline-flex align-items-center gap-2"
+                style="padding: 0.65rem 1.2rem; font-weight: 600;">
+                <i class="bi bi-collection-play-fill"></i> Course Contents
+            </a>
             <a href="{% url 'instructor:add_course_content' %}" class="glass-pill-btn d-inline-flex align-items-center gap-2"
                 style="padding: 0.65rem 1.25rem; font-weight: 600;">
                 <i class="bi bi-file-earmark-arrow-up-fill"></i> Add Notes / Video
@@ -115,7 +119,7 @@
                                 <a href="{% url 'instructor:course_detail' c.id %}"
                                     class="fw-bold text-decoration-none d-block"
                                     style="color: var(--cs-text-title); font-size: 0.94rem;">{{ c.course_title }}</a>
-                                <span class="small" style="color: var(--cs-text-muted); font-family: var(--font-mono);">ID #{{ c.id }}</span>
+                                <span class="small" style="color: var(--cs-text-muted); font-family: var(--font-mono);">ID #{{ c.id }} · <a href="{% url 'instructor:instructor_contents' %}?course={{ c.id }}" class="text-decoration-none" style="color: var(--cs-primary);">{{ c.contents_count }} content{{ c.contents_count|pluralize }}</a></span>
                             </div>
                         </div>
                     </td>

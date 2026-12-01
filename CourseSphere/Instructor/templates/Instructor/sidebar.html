@@ -53,6 +53,13 @@
                 </a>
             </li>
             <li>
+                <a href="{% url 'instructor:instructor_contents' %}"
+                    class="nav-link {% if url_name == 'instructor_contents' or url_name == 'preview_course_content' %}active{% endif %}">
+                    <i class="bi bi-collection-play-fill"></i>
+                    <span>Course Contents</span>
+                </a>
+            </li>
+            <li>
                 <a href="{% url 'instructor:add_course' %}"
                     class="nav-link {% if url_name == 'add_course' %}active{% endif %}">
                     <i class="bi bi-plus-circle-fill"></i>

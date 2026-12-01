@@ -1,0 +1,386 @@
+{% extends 'Instructor/instructor_base.html' %}
+
+{% block title %}Course Contents — Instructor Portal{% endblock %}
+
+{% block instructor_content %}
+<!-- Integrated Header & Search/Filter Toolbar -->
+<div class="cs-panel p-4 mb-4">
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb glass-breadcrumb mb-0 align-items-center">
+            <li class="breadcrumb-item"><a href="{% url 'home' %}"><i class="bi bi-house-door-fill me-1"></i> Home</a></li>
+            <li class="breadcrumb-item"><a href="{% url 'instructor:instructor_dashboard' %}">Dashboard</a></li>
+            <li class="breadcrumb-item active" aria-current="page">Course Contents</li>
+        </ol>
+    </nav>
+
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4 pb-3" style="border-bottom: 1px solid var(--cs-border-light);">
+        <div>
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                <h1 class="display-6 fw-extrabold mb-0" style="color: var(--cs-text-title);">Course Contents</h1>
+                <span class="badge" style="background: var(--cs-primary-light); color: var(--cs-primary); border: 1px solid var(--cs-primary-border); font-size: 0.82rem; padding: 0.35rem 0.75rem; border-radius: 9999px; font-family: var(--font-mono);">
+                    {{ filtered_count }} Item{{ filtered_count|pluralize }}
+                </span>
+            </div>
+            <p class="mb-0" style="color: var(--cs-text-muted);">Manage, preview, download, edit, and organize PDF lecture notes and video lessons across your courses.</p>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'instructor:instructor_courses' %}" class="glass-pill-btn d-inline-flex align-items-center gap-2" style="padding: 0.65rem 1.2rem; font-weight: 600;">
+                <i class="bi bi-journal-bookmark-fill"></i> My Courses
+            </a>
+            {% if selected_course %}
+            <a href="{% url 'instructor:add_course_content_for_course' selected_course.id %}?next={{ request.get_full_path|urlencode }}" class="glass-btn-primary d-inline-flex align-items-center gap-2" style="padding: 0.65rem 1.4rem; font-weight: 700;">
+                <i class="bi bi-plus-circle-fill"></i> Add Content
+            </a>
+            {% else %}
+            <a href="{% url 'instructor:add_course_content' %}?next={{ request.get_full_path|urlencode }}" class="glass-btn-primary d-inline-flex align-items-center gap-2" style="padding: 0.65rem 1.4rem; font-weight: 700;">
+                <i class="bi bi-plus-circle-fill"></i> Add Content
+            </a>
+            {% endif %}
+        </div>
+    </div>
+
+    <form method="GET" action="{% url 'instructor:instructor_contents' %}" class="row g-3 align-items-end">
+        <div class="col-md-5 col-lg-4">
+            <label for="contentSearchInput" class="form-label small text-uppercase fw-bold" style="color: var(--cs-text-muted); font-family: var(--font-mono); font-size: 0.72rem;">Search Content</label>
+            <div class="input-group-custom">
+                <span class="input-icon"><i class="bi bi-search"></i></span>
+                <input id="contentSearchInput" type="text" name="q" value="{{ search_query }}" class="form-control" placeholder="Search title, course, filename, URL..." autocomplete="off">
+            </div>
+        </div>
+
+        <div class="col-sm-6 col-md-3 col-lg-3">
+            <label for="contentCourseFilter" class="form-label small text-uppercase fw-bold" style="color: var(--cs-text-muted); font-family: var(--font-mono); font-size: 0.72rem;">Filter by Course</label>
+            <select id="contentCourseFilter" name="course" class="form-select">
+                <option value="">All My Courses</option>
+                {% for c in owned_courses %}
+                <option value="{{ c.id }}" {% if selected_course_id == c.id|stringformat:'s' %}selected{% endif %}>{{ c.course_title }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="col-sm-6 col-md-2 col-lg-3">
+            <label for="contentTypeFilter" class="form-label small text-uppercase fw-bold" style="color: var(--cs-text-muted); font-family: var(--font-mono); font-size: 0.72rem;">Material Type</label>
+            <select id="contentTypeFilter" name="type" class="form-select">
+                <option value="">All Types</option>
+                <option value="pdf" {% if selected_type == 'pdf' %}selected{% endif %}>PDF Notes</option>
+                <option value="video" {% if selected_type == 'video' %}selected{% endif %}>Video Lesson</option>
+                <option value="both" {% if selected_type == 'both' %}selected{% endif %}>PDF + Video</option>
+            </select>
+        </div>
+
+        <div class="col-md-2 d-flex gap-2">
+            <button type="submit" class="glass-btn-primary flex-grow-1" style="height: 48px; border-radius: 10px;">
+                <i class="bi bi-filter"></i> Filter
+            </button>
+            {% if search_query or selected_course_id or selected_type %}
+            <a href="{% url 'instructor:instructor_contents' %}" class="glass-pill-btn d-inline-flex align-items-center justify-content-center" title="Reset Filters" aria-label="Reset Filters" style="height: 48px; width: 48px; padding: 0;">
+                <i class="bi bi-arrow-counterclockwise"></i>
+            </a>
+            {% endif %}
+        </div>
+    </form>
+</div>
+
+<!-- Real Database KPI Summary Strip -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-xl-3">
+        <div class="glass-stat-card h-100" style="border-top: 3px solid var(--cs-primary);">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="small fw-bold text-uppercase" style="color: var(--cs-text-muted); font-size: 0.72rem; letter-spacing: 0.06em; font-family: var(--font-mono);">Total Contents</span>
+                <i class="bi bi-collection-play-fill fs-5" style="color: var(--cs-primary);"></i>
+            </div>
+            <div class="display-6 fw-extrabold mb-0" style="color: var(--cs-text-title);">{{ stats.total_contents }}</div>
+        </div>
+    </div>
+
+    <div class="col-6 col-xl-3">
+        <div class="glass-stat-card h-100" style="border-top: 3px solid #EF4444;">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="small fw-bold text-uppercase" style="color: var(--cs-text-muted); font-size: 0.72rem; letter-spacing: 0.06em; font-family: var(--font-mono);">PDF Notes</span>
+                <i class="bi bi-file-earmark-pdf-fill fs-5 text-danger"></i>
+            </div>
+            <div class="display-6 fw-extrabold mb-0" style="color: var(--cs-text-title);">{{ stats.pdf_count }}</div>
+        </div>
+    </div>
+
+    <div class="col-6 col-xl-3">
+        <div class="glass-stat-card h-100" style="border-top: 3px solid #10B981;">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="small fw-bold text-uppercase" style="color: var(--cs-text-muted); font-size: 0.72rem; letter-spacing: 0.06em; font-family: var(--font-mono);">Video Lessons</span>
+                <i class="bi bi-youtube fs-5 text-danger"></i>
+            </div>
+            <div class="display-6 fw-extrabold mb-0" style="color: #10B981;">{{ stats.video_count }}</div>
+        </div>
+    </div>
+
+    <div class="col-6 col-xl-3">
+        <div class="glass-stat-card h-100" style="border-top: 3px solid var(--cs-sphere-cyan);">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="small fw-bold text-uppercase" style="color: var(--cs-text-muted); font-size: 0.72rem; letter-spacing: 0.06em; font-family: var(--font-mono);">Courses Covered</span>
+                <i class="bi bi-journal-check fs-5" style="color: var(--cs-sphere-cyan);"></i>
+            </div>
+            <div class="display-6 fw-extrabold mb-0" style="color: var(--cs-text-title);">{{ stats.courses_covered }}<span class="fs-6 fw-semibold ms-1" style="color: var(--cs-text-muted);">/ {{ stats.total_courses }}</span></div>
+        </div>
+    </div>
+</div>
+
+<!-- Content Table (Desktop) & Responsive Cards (Mobile/Tablet) -->
+<div class="glass-table-wrapper mb-4">
+    {% if contents %}
+    <!-- Desktop Table View -->
+    <div class="table-responsive d-none d-lg-block">
+        <table class="glass-table align-middle">
+            <thead>
+                <tr>
+                    <th style="min-width: 190px;">Course Title</th>
+                    <th style="min-width: 210px;">Content Title</th>
+                    <th style="min-width: 185px;">Notes File</th>
+                    <th style="min-width: 175px;">Video URL</th>
+                    <th style="width: 125px;">Upload Date</th>
+                    <th class="text-end" style="min-width: 225px; padding-right: 1.5rem;">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in contents %}
+                <tr>
+                    <td>
+                        <a href="{% url 'instructor:course_detail' item.course_id %}" class="fw-bold text-decoration-none d-block" style="color: var(--cs-text-title); font-size: 0.92rem;">{{ item.course.course_title }}</a>
+                        <span class="course-filter-pill mt-1" style="font-size: 0.7rem; padding: 0.14rem 0.55rem;">{{ item.course.category }}</span>
+                    </td>
+
+                    <td>
+                        <div class="fw-bold" style="color: var(--cs-text-title); font-size: 0.93rem;">{{ item.title }}</div>
+                        {% if item.description %}
+                        <div class="small text-truncate" style="max-width: 250px; color: var(--cs-text-muted);">{{ item.description }}</div>
+                        {% else %}
+                        <span class="small" style="color: var(--cs-text-muted); font-family: var(--font-mono);">Content #{{ item.id }}</span>
+                        {% endif %}
+                    </td>
+
+                    <td>
+                        {% if item.notes_file %}
+                        <div class="d-inline-flex align-items-center gap-2 px-2 py-1 rounded-2" style="background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.22); max-width: 210px;">
+                            <i class="bi bi-file-earmark-pdf-fill text-danger flex-shrink-0"></i>
+                            <span class="small fw-semibold text-truncate" title="{{ item.filename }}" style="color: var(--cs-text-title);">{{ item.filename }}</span>
+                        </div>
+                        {% else %}
+                        <span class="small" style="color: var(--cs-text-dim);">— No notes</span>
+                        {% endif %}
+                    </td>
+
+                    <td>
+                        {% if item.video_url %}
+                        <a href="{{ item.video_url }}" target="_blank" rel="noopener noreferrer" class="d-inline-flex align-items-center gap-1 px-2 py-1 rounded-2 text-decoration-none small" title="{{ item.video_url }}" style="background: rgba(16, 185, 129, 0.09); border: 1px solid rgba(16, 185, 129, 0.25); color: #10B981; max-width: 205px;">
+                            {% if item.youtube_embed_url %}<i class="bi bi-youtube text-danger flex-shrink-0"></i>{% else %}<i class="bi bi-play-circle-fill flex-shrink-0"></i>{% endif %}
+                            <span class="text-truncate" style="font-family: var(--font-mono); font-size: 0.76rem;">{{ item.video_url }}</span>
+                        </a>
+                        {% else %}
+                        <span class="small" style="color: var(--cs-text-dim);">— No video</span>
+                        {% endif %}
+                    </td>
+
+                    <td style="white-space: nowrap;">
+                        <div class="small fw-semibold" style="color: var(--cs-text-title);">{{ item.created_at|date:"M d, Y" }}</div>
+                        <div class="small" style="color: var(--cs-text-muted); font-family: var(--font-mono); font-size: 0.74rem;">{{ item.created_at|date:"H:i" }}</div>
+                    </td>
+
+                    <td class="text-end" style="white-space: nowrap; padding-right: 1.5rem;">
+                        <div class="d-inline-flex align-items-center gap-1">
+                            <button type="button" class="glass-pill-btn py-1 px-2" title="Preview Content" aria-label="Preview {{ item.title }}"
+                                data-bs-toggle="modal" data-bs-target="#contentPreviewModal"
+                                data-content-title="{{ item.title }}"
+                                data-course-title="{{ item.course.course_title }}"
+                                data-upload-date="{{ item.created_at|date:'M d, Y' }}"
+                                data-description="{{ item.description }}"
+                                data-youtube-embed="{{ item.youtube_embed_url|default:'' }}"
+                                data-video-url="{{ item.video_url }}"
+                                data-pdf-url="{% if item.notes_file %}{% url 'instructor:preview_course_content' item.id %}?raw=1{% endif %}"
+                                data-pdf-name="{{ item.filename }}"
+                                data-download-url="{% if item.notes_file %}{% url 'instructor:download_course_content' item.id %}{% endif %}"
+                                data-preview-page-url="{% url 'instructor:preview_course_content' item.id %}?next={{ request.get_full_path|urlencode }}"
+                                data-edit-url="{% url 'instructor:edit_course_content' item.id %}?next={{ request.get_full_path|urlencode }}"
+                                style="font-size: 0.8rem; width: 34px; height: 34px; padding: 0; border-radius: 9px;">
+                                <i class="bi bi-eye"></i>
+                            </button>
+
+                            {% if item.notes_file %}
+                            <a href="{% url 'instructor:download_course_content' item.id %}" class="glass-pill-btn py-1 px-2" title="Download {{ item.filename }}" aria-label="Download {{ item.filename }}"
+                                style="font-size: 0.8rem; width: 34px; height: 34px; padding: 0; border-radius: 9px; color: #10B981 !important; border-color: rgba(16, 185, 129, 0.35) !important;">
+                                <i class="bi bi-download"></i>
+                            </a>
+                            {% else %}
+                            <span class="glass-pill-btn py-1 px-2 opacity-50" title="No PDF uploaded" style="font-size: 0.8rem; width: 34px; height: 34px; padding: 0; border-radius: 9px; cursor: not-allowed;" aria-disabled="true">
+                                <i class="bi bi-download"></i>
+                            </span>
+                            {% endif %}
+
+                            <a href="{% url 'instructor:edit_course_content' item.id %}?next={{ request.get_full_path|urlencode }}" class="glass-pill-btn py-1 px-2" title="Edit Content" aria-label="Edit {{ item.title }}"
+                                style="font-size: 0.8rem; width: 34px; height: 34px; padding: 0; border-radius: 9px; color: var(--cs-primary) !important; border-color: var(--cs-primary-border) !important;">
+                                <i class="bi bi-pencil-square"></i>
+                            </a>
+
+                            <button type="button" class="glass-pill-btn py-1 px-2" title="Delete Content" aria-label="Delete {{ item.title }}"
+                                data-bs-toggle="modal" data-bs-target="#contentDeleteModal"
+                                data-delete-url="{% url 'instructor:delete_course_content' item.id %}"
+                                data-content-title="{{ item.title }}"
+                                data-course-title="{{ item.course.course_title }}"
+                                data-pdf-name="{{ item.filename }}"
+                                data-has-video="{% if item.video_url %}1{% else %}0{% endif %}"
+                                data-next-url="{{ request.get_full_path }}"
+                                style="font-size: 0.8rem; width: 34px; height: 34px; padding: 0; border-radius: 9px; color: #ff6c35 !important; border-color: rgba(255, 108, 53, 0.35) !important;">
+                                <i class="bi bi-trash3"></i>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Mobile & Tablet Responsive Cards View -->
+    <div class="d-lg-none p-3 d-flex flex-column gap-3">
+        {% for item in contents %}
+        <article class="glass-inner-card p-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <a href="{% url 'instructor:course_detail' item.course_id %}" class="course-filter-pill text-decoration-none text-truncate min-w-0" style="font-size: 0.72rem; padding: 0.2rem 0.65rem; max-width: 100%;">
+                    <i class="bi bi-journal-bookmark me-1 flex-shrink-0"></i>{{ item.course.course_title }}
+                </a>
+                <span class="small flex-shrink-0" style="color: var(--cs-text-muted); font-family: var(--font-mono); font-size: 0.74rem;">
+                    <i class="bi bi-calendar3 me-1"></i>{{ item.created_at|date:"M d, Y" }}
+                </span>
+            </div>
+
+            <h6 class="fw-bold mb-1 text-break" style="color: var(--cs-text-title); font-size: 1rem;">{{ item.title }}</h6>
+            {% if item.description %}
+            <p class="small mb-3 text-break" style="color: var(--cs-text-muted);">{{ item.description|truncatewords:22 }}</p>
+            {% endif %}
+
+            <div class="p-2 rounded-3 mb-3 d-flex flex-column gap-2" style="background: var(--cs-bg-card-subtle); border: 1px solid var(--cs-border-light);">
+                <div class="d-flex align-items-center justify-content-between gap-2 small min-w-0">
+                    <span class="fw-semibold flex-shrink-0" style="color: var(--cs-text-muted);">Notes File:</span>
+                    {% if item.notes_file %}
+                    <span class="fw-semibold text-truncate min-w-0" style="color: var(--cs-text-title);"><i class="bi bi-file-earmark-pdf-fill text-danger me-1"></i>{{ item.filename }}</span>
+                    {% else %}
+                    <span style="color: var(--cs-text-dim);">None attached</span>
+                    {% endif %}
+                </div>
+                <div class="d-flex align-items-center justify-content-between gap-2 small min-w-0">
+                    <span class="fw-semibold flex-shrink-0" style="color: var(--cs-text-muted);">Video URL:</span>
+                    {% if item.video_url %}
+                    <a href="{{ item.video_url }}" target="_blank" rel="noopener noreferrer" class="text-truncate min-w-0 fw-semibold text-decoration-none" style="color: #10B981;">
+                        <i class="bi bi-youtube text-danger me-1"></i>{{ item.video_url }}
+                    </a>
+                    {% else %}
+                    <span style="color: var(--cs-text-dim);">None attached</span>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="glass-pill-btn py-2 px-3 small flex-grow-1"
+                    data-bs-toggle="modal" data-bs-target="#contentPreviewModal"
+                    data-content-title="{{ item.title }}"
+                    data-course-title="{{ item.course.course_title }}"
+                    data-upload-date="{{ item.created_at|date:'M d, Y' }}"
+                    data-description="{{ item.description }}"
+                    data-youtube-embed="{{ item.youtube_embed_url|default:'' }}"
+                    data-video-url="{{ item.video_url }}"
+                    data-pdf-url="{% if item.notes_file %}{% url 'instructor:preview_course_content' item.id %}?raw=1{% endif %}"
+                    data-pdf-name="{{ item.filename }}"
+                    data-download-url="{% if item.notes_file %}{% url 'instructor:download_course_content' item.id %}{% endif %}"
+                    data-preview-page-url="{% url 'instructor:preview_course_content' item.id %}?next={{ request.get_full_path|urlencode }}"
+                    data-edit-url="{% url 'instructor:edit_course_content' item.id %}?next={{ request.get_full_path|urlencode }}">
+                    <i class="bi bi-eye"></i> Preview
+                </button>
+
+                {% if item.notes_file %}
+                <a href="{% url 'instructor:download_course_content' item.id %}" class="glass-btn-primary py-2 px-3 small flex-grow-1">
+                    <i class="bi bi-download"></i> Download
+                </a>
+                {% endif %}
+
+                <a href="{% url 'instructor:edit_course_content' item.id %}?next={{ request.get_full_path|urlencode }}" class="glass-pill-btn py-2 px-3 small" style="color: var(--cs-primary) !important; border-color: var(--cs-primary-border) !important;">
+                    <i class="bi bi-pencil-square"></i> Edit
+                </a>
+
+                <button type="button" class="glass-pill-btn py-2 px-3 small"
+                    data-bs-toggle="modal" data-bs-target="#contentDeleteModal"
+                    data-delete-url="{% url 'instructor:delete_course_content' item.id %}"
+                    data-content-title="{{ item.title }}"
+                    data-course-title="{{ item.course.course_title }}"
+                    data-pdf-name="{{ item.filename }}"
+                    data-has-video="{% if item.video_url %}1{% else %}0{% endif %}"
+                    data-next-url="{{ request.get_full_path }}"
+                    style="color: #ff6c35 !important; border-color: rgba(255, 108, 53, 0.35) !important;">
+                    <i class="bi bi-trash3"></i> Delete
+                </button>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+
+    {% if is_paginated %}
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-center gap-3 p-4" style="border-top: 1px solid var(--cs-border-light);">
+        <div class="small" style="color: var(--cs-text-muted);">
+            Showing <strong style="color: var(--cs-text-title);">{{ page_obj.start_index }}</strong> to <strong style="color: var(--cs-text-title);">{{ page_obj.end_index }}</strong> of <strong style="color: var(--cs-text-title);">{{ filtered_count }}</strong>
+        </div>
+        <ul class="pagination mb-0 gap-1">
+            {% if page_obj.has_previous %}
+            <li class="page-item">
+                <a class="page-link glass-pill-btn py-1 px-2" href="?{% if extra_query %}{{ extra_query }}&{% endif %}page={{ page_obj.previous_page_number }}" aria-label="Previous page">
+                    <i class="bi bi-chevron-left"></i>
+                </a>
+            </li>
+            {% endif %}
+            {% for num in page_obj.paginator.page_range %}
+                {% if page_obj.number == num %}
+                <li class="page-item active"><span class="page-link glass-btn-primary py-1 px-3" style="border-radius: 8px;">{{ num }}</span></li>
+                {% elif num > page_obj.number|add:'-3' and num < page_obj.number|add:'3' %}
+                <li class="page-item"><a class="page-link glass-pill-btn py-1 px-3" href="?{% if extra_query %}{{ extra_query }}&{% endif %}page={{ num }}">{{ num }}</a></li>
+                {% endif %}
+            {% endfor %}
+            {% if page_obj.has_next %}
+            <li class="page-item">
+                <a class="page-link glass-pill-btn py-1 px-2" href="?{% if extra_query %}{{ extra_query }}&{% endif %}page={{ page_obj.next_page_number }}" aria-label="Next page">
+                    <i class="bi bi-chevron-right"></i>
+                </a>
+            </li>
+            {% endif %}
+        </ul>
+    </div>
+    {% endif %}
+
+    {% else %}
+    <div class="text-center py-5 p-4">
+        <div style="width: 64px; height: 64px; border-radius: 50%; background: var(--cs-primary-light); color: var(--cs-primary); display: inline-flex; align-items: center; justify-content: center; font-size: 1.8rem;" class="mb-3">
+            <i class="bi bi-folder2-open"></i>
+        </div>
+        <h5 class="fw-bold mb-2" style="color: var(--cs-text-title);">No Course Content Found</h5>
+        <p class="small mx-auto mb-4" style="max-width: 440px; color: var(--cs-text-muted);">
+            {% if search_query or selected_course_id or selected_type %}
+            No learning materials matched your active filters. Try resetting your search criteria.
+            {% elif not stats.total_courses %}
+            Create a course first before adding downloadable PDF notes and video lessons.
+            {% else %}
+            You haven't added any notes or video lessons yet. Upload your first learning material below!
+            {% endif %}
+        </p>
+        {% if search_query or selected_course_id or selected_type %}
+        <a href="{% url 'instructor:instructor_contents' %}" class="glass-pill-btn px-4 py-2 d-inline-flex align-items-center gap-2">
+            <i class="bi bi-arrow-counterclockwise"></i> Reset Filters
+        </a>
+        {% elif not stats.total_courses %}
+        <a href="{% url 'instructor:add_course' %}" class="glass-btn-primary px-4 py-2 d-inline-flex align-items-center gap-2">
+            <i class="bi bi-plus-circle-fill"></i> Create First Course
+        </a>
+        {% else %}
+        <a href="{% url 'instructor:add_course_content' %}?next={{ request.get_full_path|urlencode }}" class="glass-btn-primary px-4 py-2 d-inline-flex align-items-center gap-2">
+            <i class="bi bi-file-earmark-arrow-up-fill"></i> Add First Content
+        </a>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

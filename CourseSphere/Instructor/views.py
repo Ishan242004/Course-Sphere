@@ -9,9 +9,15 @@ from django.db import transaction
 from django.db.models import Avg, Count, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.views.decorators.clickjacking import xframe_options_sameorigin
 from CourseSphere.otp_service import clear_otp_session, send_otp, verify_otp
 from Student.models import Cart, Enrollment, OrderItem
-from .course_materials import emit_course_material_messages, emit_form_error_messages
+from .course_materials import (
+    emit_course_material_messages,
+    emit_form_error_messages,
+    get_safe_redirect_url,
+    serve_protected_course_content_file,
+)
 from .forms import (
     ForgotPasswordEmailForm,
     InstructorCourseContentForm,
@@ -201,7 +207,10 @@ def instructor_courses(request):
 
     courses = (
         Course.objects.filter(instructor=instructor)
-        .annotate(enrolled_students=Count('enrollments', filter=active_filter, distinct=True))
+        .annotate(
+            enrolled_students=Count('enrollments', filter=active_filter, distinct=True),
+            contents_count=Count('contents', distinct=True),
+        )
         .order_by('-created_date')
     )
 
@@ -336,6 +345,7 @@ def instructor_edit_course(request, course_id):
 def _handle_instructor_content_form(request, instructor, *, initial_course=None, instance=None):
     """Shared handler for adding or editing CourseContent strictly on instructor-owned courses."""
     owned_courses = Course.objects.filter(instructor=instructor).order_by('-created_date')
+    next_url = get_safe_redirect_url(request, allowed_prefix='/instructor/')
     if request.method == 'POST':
         form = InstructorCourseContentForm(
             request.POST,
@@ -355,7 +365,7 @@ def _handle_instructor_content_form(request, instructor, *, initial_course=None,
             else:
                 messages.success(request, f"Learning material '{items[0].title}' updated successfully.")
             emit_course_material_messages(request, form.material_summary)
-            return redirect('instructor:course_detail', course_id=target_course.id)
+            return redirect(next_url or reverse('instructor:course_detail', args=[target_course.id]))
 
         raw_posted_course = (request.POST.get('course') or '').strip()
         if raw_posted_course.isdigit() and Course.objects.filter(id=int(raw_posted_course)).exclude(instructor=instructor).exists():
@@ -370,12 +380,16 @@ def _handle_instructor_content_form(request, instructor, *, initial_course=None,
         )
 
     course_context = instance.course if instance is not None else initial_course
-    back_url = (
-        reverse('instructor:course_detail', args=[course_context.id])
-        if course_context
-        else reverse('instructor:instructor_courses')
-    )
-    back_label = f"Back to {course_context.course_title}" if course_context else "Back to My Courses"
+    if next_url:
+        back_url = next_url
+        back_label = "Back to Course Contents" if '/contents' in next_url else "Back"
+    elif course_context:
+        back_url = reverse('instructor:course_detail', args=[course_context.id])
+        back_label = f"Back to {course_context.course_title}"
+    else:
+        back_url = reverse('instructor:instructor_courses')
+        back_label = "Back to My Courses"
+
     return render(request, 'Instructor/course_form.html', {
         'instructor': instructor,
         'course': course_context,
@@ -389,7 +403,117 @@ def _handle_instructor_content_form(request, instructor, *, initial_course=None,
         'button_text': 'Save Material Changes' if instance else 'Save Materials',
         'back_url': back_url,
         'back_label': back_label,
+        'next_url': next_url,
     })
+
+
+@instructor_required
+def instructor_contents(request):
+    """Searchable, filterable course content management catalog scoped to owned courses."""
+    instructor = request.user.instructor_profile
+    owned_courses = Course.objects.filter(instructor=instructor).order_by('course_title')
+    all_contents = CourseContent.objects.filter(course__instructor=instructor)
+
+    stats = {
+        'total_contents': all_contents.count(),
+        'pdf_count': all_contents.exclude(notes_file='').exclude(notes_file__isnull=True).count(),
+        'video_count': all_contents.exclude(video_url='').exclude(video_url__isnull=True).count(),
+        'courses_covered': all_contents.values('course_id').distinct().count(),
+        'total_courses': owned_courses.count(),
+    }
+
+    contents_qs = all_contents.select_related('course').order_by('-created_at', '-id')
+    search_query = request.GET.get('q', '').strip()
+    selected_course_raw = request.GET.get('course', '').strip()
+    selected_type = request.GET.get('type', '').strip().lower()
+    selected_course = None
+
+    if selected_course_raw:
+        if selected_course_raw.isdigit():
+            selected_course = owned_courses.filter(id=int(selected_course_raw)).first()
+            contents_qs = contents_qs.filter(course=selected_course) if selected_course else contents_qs.none()
+        else:
+            contents_qs = contents_qs.none()
+
+    if search_query:
+        contents_qs = contents_qs.filter(
+            Q(title__icontains=search_query)
+            | Q(description__icontains=search_query)
+            | Q(course__course_title__icontains=search_query)
+            | Q(notes_file__icontains=search_query)
+            | Q(video_url__icontains=search_query)
+        )
+
+    if selected_type == 'pdf':
+        contents_qs = contents_qs.exclude(notes_file='').exclude(notes_file__isnull=True)
+    elif selected_type == 'video':
+        contents_qs = contents_qs.exclude(video_url='').exclude(video_url__isnull=True)
+    elif selected_type == 'both':
+        contents_qs = (
+            contents_qs.exclude(notes_file='')
+            .exclude(notes_file__isnull=True)
+            .exclude(video_url='')
+            .exclude(video_url__isnull=True)
+        )
+    else:
+        selected_type = ''
+
+    filtered_count = contents_qs.count()
+    page_obj, paginator, extra_query = _paginate_queryset(request, contents_qs, per_page=10)
+
+    return render(request, 'Instructor/content_list.html', {
+        'instructor': instructor,
+        'contents': page_obj,
+        'page_obj': page_obj,
+        'paginator': paginator,
+        'is_paginated': page_obj.has_other_pages(),
+        'owned_courses': owned_courses,
+        'selected_course': selected_course,
+        'selected_course_id': str(selected_course.id) if selected_course else '',
+        'selected_type': selected_type,
+        'search_query': search_query,
+        'filtered_count': filtered_count,
+        'stats': stats,
+        'extra_query': extra_query,
+    })
+
+
+@instructor_required
+@xframe_options_sameorigin
+def instructor_preview_course_content(request, content_id):
+    """Preview an owned CourseContent item (inline PDF via ?raw=1, or interactive preview page)."""
+    instructor = request.user.instructor_profile
+    content = get_object_or_404(
+        CourseContent.objects.select_related('course'),
+        id=content_id,
+        course__instructor=instructor,
+    )
+    if request.GET.get('raw') == '1':
+        return serve_protected_course_content_file(content, as_attachment=False)
+
+    back_url = get_safe_redirect_url(
+        request,
+        allowed_prefix='/instructor/',
+        default=reverse('instructor:instructor_contents'),
+    )
+    return render(request, 'Instructor/content_preview.html', {
+        'instructor': instructor,
+        'content': content,
+        'course': content.course,
+        'back_url': back_url,
+    })
+
+
+@instructor_required
+def instructor_download_course_content(request, content_id):
+    """Download an owned CourseContent PDF attachment cleanly inside the instructor portal."""
+    instructor = request.user.instructor_profile
+    content = get_object_or_404(
+        CourseContent.objects.select_related('course'),
+        id=content_id,
+        course__instructor=instructor,
+    )
+    return serve_protected_course_content_file(content, as_attachment=True)
 
 
 @instructor_required
@@ -427,13 +551,14 @@ def instructor_delete_course_content(request, content_id):
     instructor = request.user.instructor_profile
     content = get_object_or_404(CourseContent.objects.select_related('course'), id=content_id, course__instructor=instructor)
     course_id = content.course_id
+    next_url = get_safe_redirect_url(request, allowed_prefix='/instructor/')
     if request.method == 'POST':
         title = content.title
         content.delete()
         messages.success(request, f"Learning material '{title}' has been deleted.")
     else:
-        messages.warning(request, "Please confirm material deletion from the course page.")
-    return redirect('instructor:course_detail', course_id=course_id)
+        messages.warning(request, "Please confirm material deletion from the course content dialog.")
+    return redirect(next_url or reverse('instructor:course_detail', args=[course_id]))
 
 
 @instructor_required

@@ -8,9 +8,11 @@ from django.db import transaction
 from django.db.models import Count, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.views.decorators.clickjacking import xframe_options_sameorigin
 from Instructor.course_materials import (
     emit_course_material_messages,
     emit_form_error_messages,
+    serve_protected_course_content_file,
     user_is_admin,
 )
 from Instructor.models import Course, CourseContent, Instructor
@@ -248,6 +250,14 @@ def _handle_admin_content_form(request, *, initial_course=None, instance=None):
         'back_url': back_url,
         'back_label': back_label,
     })
+
+
+@admin_required
+@xframe_options_sameorigin
+def preview_course_content(request, content_id):
+    """Inline file stream preview for Admin preview modal."""
+    content = get_object_or_404(CourseContent.objects.select_related('course'), id=content_id)
+    return serve_protected_course_content_file(content, as_attachment=False)
 
 
 @admin_required
