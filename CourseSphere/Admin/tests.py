@@ -746,5 +746,230 @@ class AdminDirectoryTests(TestCase):
         self.assertContains(inst_res, 'No instructors have joined CourseSphere yet.')
 
 
+class AdminMultiInstructorCourseSafetyTests(TestCase):
+    """Verify Admin course management across multiple instructors, safe delete with enrollments/payments, and permissions."""
+
+    def setUp(self):
+        self.client = Client()
+        self.admin_user = User.objects.create_user(
+            username='course_mgr_admin',
+            email='cmgr@coursesphere.com',
+            password='AdminPassword123',
+        )
+        Admin.objects.create(user=self.admin_user, phone='9900011122')
+
+        self.inst_a_user = User.objects.create_user(
+            username='prof_alpha',
+            email='alpha@faculty.com',
+            first_name='Meera',
+            last_name='Nair',
+            password='Password123',
+        )
+        self.inst_a = Instructor.objects.create(user=self.inst_a_user, specialization='AI')
+
+        self.inst_b_user = User.objects.create_user(
+            username='prof_beta',
+            email='beta@faculty.com',
+            first_name='Kabir',
+            last_name='Sharma',
+            password='Password123',
+        )
+        self.inst_b = Instructor.objects.create(user=self.inst_b_user, specialization='Cloud')
+
+        self.stu_user = User.objects.create_user(
+            username='enrolled_learner',
+            email='learner@example.com',
+            password='Password123',
+        )
+        self.student = Student.objects.create(user=self.stu_user, phone='9123400001', roll_number='STU-M10')
+
+        self.course_a = Course.objects.create(
+            course_title='Deep Learning Studio',
+            category='AI & ML',
+            duration='10 Weeks',
+            price=Decimal('499.00'),
+            status='Published',
+            description='Comprehensive deep learning architecture and training workflows.',
+            instructor=self.inst_a,
+        )
+        self.course_b = Course.objects.create(
+            course_title='Kubernetes Production Ops',
+            category='DevOps',
+            duration='6 Weeks',
+            price=Decimal('299.00'),
+            status='Published',
+            description='Manage production Kubernetes clusters with observability.',
+            instructor=self.inst_b,
+        )
+
+    def test_only_authorized_admins_can_manage_admin_courses(self):
+        protected_urls = [
+            reverse('admin_portal:course_list'),
+            reverse('admin_portal:add_course'),
+            reverse('admin_portal:edit_course', args=[self.course_a.id]),
+            reverse('admin_portal:delete_course', args=[self.course_a.id]),
+        ]
+        # Guest blocked
+        for url in protected_urls:
+            self.assertRedirects(self.client.get(url), f"{reverse('admin_portal:admin_login')}?next={url}")
+
+        # Student & Instructor blocked on GET & POST delete/edit
+        for uname in ('enrolled_learner', 'prof_alpha'):
+            for url in protected_urls:
+                self.client.login(username=uname, password='Password123')
+                res = self.client.get(url, follow=True)
+                self.assertRedirects(res, reverse('admin_portal:admin_login'))
+                self.assertContains(res, "Access denied. Administrator privileges required.")
+                self.client.logout()
+
+            self.client.login(username=uname, password='Password123')
+            del_post = self.client.post(reverse('admin_portal:delete_course', args=[self.course_b.id]), follow=True)
+            self.assertRedirects(del_post, reverse('admin_portal:admin_login'))
+            self.client.logout()
+
+        self.assertTrue(Course.objects.filter(id=self.course_b.id).exists())
+
+    def test_admin_lists_courses_from_different_instructors_and_updates_course_safely(self):
+        self.client.login(username='course_mgr_admin', password='AdminPassword123')
+        list_url = reverse('admin_portal:course_list')
+
+        res = self.client.get(list_url)
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, 'Deep Learning Studio')
+        self.assertContains(res, 'Meera Nair')
+        self.assertContains(res, 'Kubernetes Production Ops')
+        self.assertContains(res, 'Kabir Sharma')
+        self.assertContains(res, 'AI &amp; ML')
+        self.assertContains(res, '₹499.00')
+        self.assertContains(res, self.course_a.created_date.strftime('%b %d, %Y'))
+        self.assertContains(res, 'id="deleteCourseModal"')
+
+        # Filter by instructor ID & search by instructor full name
+        by_inst = self.client.get(list_url, {'instructor': self.inst_b.id})
+        self.assertContains(by_inst, 'Kubernetes Production Ops')
+        self.assertNotContains(by_inst, 'Deep Learning Studio')
+
+        by_name = self.client.get(list_url, {'q': 'Meera Nair'})
+        self.assertContains(by_name, 'Deep Learning Studio')
+        self.assertNotContains(by_name, 'Kubernetes Production Ops')
+
+        # Edit form pre-fills data and invalid submission shows Bootstrap error messages without saving
+        edit_url = reverse('admin_portal:edit_course', args=[self.course_a.id])
+        prefill_res = self.client.get(edit_url, {'next': list_url})
+        self.assertEqual(prefill_res.status_code, 200)
+        self.assertContains(prefill_res, 'Deep Learning Studio')
+
+        bad_edit = self.client.post(edit_url, {
+            'course_title': 'Hi',
+            'category': 'AI & ML',
+            'price': '-5.00',
+            'status': 'Published',
+            'description': 'Short',
+            'next': list_url,
+        })
+        self.assertEqual(bad_edit.status_code, 200)
+        self.assertContains(bad_edit, 'alert-danger')
+        self.course_a.refresh_from_db()
+        self.assertEqual(self.course_a.course_title, 'Deep Learning Studio')
+
+        # Valid edit saves updated fields, reassigns instructor, and redirects cleanly back to course list
+        ok_edit = self.client.post(edit_url, {
+            'course_title': 'Deep Learning Systems Pro',
+            'category': 'Artificial Intelligence',
+            'duration': '12 Weeks',
+            'price': '599.00',
+            'status': 'Published',
+            'instructor': self.inst_b.id,
+            'description': 'Updated curriculum covering transformers and distributed training.',
+            'next': list_url,
+        }, follow=True)
+        self.assertRedirects(ok_edit, list_url)
+        self.assertContains(ok_edit, "has been updated successfully!")
+        self.course_a.refresh_from_db()
+        self.assertEqual(self.course_a.course_title, 'Deep Learning Systems Pro')
+        self.assertEqual(self.course_a.price, Decimal('599.00'))
+        self.assertEqual(self.course_a.instructor, self.inst_b)
+
+    def test_delete_course_preserves_enrollments_and_payment_records_and_deletes_unused_courses(self):
+        from Student.models import Cart, OrderItem
+
+        self.client.login(username='course_mgr_admin', password='AdminPassword123')
+        list_url = reverse('admin_portal:course_list')
+
+        # 1. Unused course (no enrollments / no payments) is permanently deleted
+        del_unused = self.client.post(
+            reverse('admin_portal:delete_course', args=[self.course_b.id]),
+            {'next': list_url},
+            follow=True,
+        )
+        self.assertRedirects(del_unused, list_url)
+        self.assertContains(del_unused, "has been permanently deleted.")
+        self.assertFalse(Course.objects.filter(id=self.course_b.id).exists())
+
+        # 2. Course with existing enrollment and payment OrderItem is safely moved to Draft instead of breaking records
+        order = Order.objects.create(
+            student=self.student,
+            subtotal=Decimal('499.00'),
+            total_amount=Decimal('499.00'),
+            status='PAID',
+            payment_method='RAZORPAY',
+            razorpay_payment_id='pay_SAFE_001',
+        )
+        order_item = OrderItem.objects.create(
+            order=order,
+            course=self.course_a,
+            course_title=self.course_a.course_title,
+            price=Decimal('499.00'),
+        )
+        enrollment = Enrollment.objects.create(
+            student=self.student,
+            course=self.course_a,
+            order=order,
+            status='Active',
+            payment_reference='pay_SAFE_001',
+        )
+        # Another student has course in Cart (unpaid) -> cleaned up safely
+        other_stu_user = User.objects.create_user(username='cart_stu', password='Password123')
+        other_stu = Student.objects.create(user=other_stu_user, phone='9123400002', roll_number='STU-M11')
+        Cart.objects.create(student=other_stu, course=self.course_a)
+
+        # GET delete never deletes and emits warning
+        get_del = self.client.get(
+            reverse('admin_portal:delete_course', args=[self.course_a.id]),
+            {'next': list_url},
+            follow=True,
+        )
+        self.assertRedirects(get_del, list_url)
+        self.assertContains(get_del, "Please confirm course deletion")
+        self.course_a.refresh_from_db()
+        self.assertEqual(self.course_a.status, 'Published')
+
+        # POST delete safely moves course to Draft and keeps Enrollment + OrderItem + Order intact
+        safe_del = self.client.post(
+            reverse('admin_portal:delete_course', args=[self.course_a.id]),
+            {'next': list_url},
+            follow=True,
+        )
+        self.assertRedirects(safe_del, list_url)
+        self.assertContains(safe_del, "moved to Draft instead of deleting")
+
+        self.course_a.refresh_from_db()
+        self.assertEqual(self.course_a.status, 'Draft')
+        self.assertFalse(Cart.objects.filter(course=self.course_a).exists())
+        enrollment.refresh_from_db()
+        order_item.refresh_from_db()
+        self.assertEqual(enrollment.status, 'Active')
+        self.assertEqual(enrollment.payment_reference, 'pay_SAFE_001')
+        self.assertEqual(order_item.course_id, self.course_a.id)
+        self.assertEqual(order_item.order.status, 'PAID')
+
+        # Previously enrolled student still retains access to enrolled course despite Draft status
+        self.client.logout()
+        self.client.login(username='enrolled_learner', password='Password123')
+        stu_detail = self.client.get(reverse('student:course_detail', args=[self.course_a.id]))
+        self.assertEqual(stu_detail.status_code, 200)
+
+
+
 
 

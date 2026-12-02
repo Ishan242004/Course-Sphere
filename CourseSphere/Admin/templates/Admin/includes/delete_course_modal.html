@@ -1,0 +1,83 @@
+<!-- Shared Modal: Delete / Safely Archive Course Confirmation -->
+<div class="modal fade" id="deleteCourseModal" tabindex="-1" aria-labelledby="deleteCourseModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content glass-card p-0 overflow-hidden" style="border: 1px solid rgba(255, 108, 53, 0.35);">
+            <div class="modal-header" style="border-bottom: 1px solid var(--cs-border-light); padding: 1.25rem 1.5rem;">
+                <h5 class="modal-title fw-bold d-flex align-items-center gap-2" id="deleteCourseModalLabel" style="color: var(--cs-text-title);">
+                    <i class="bi bi-exclamation-triangle-fill text-danger"></i> Confirm Course Deletion
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="deleteCourseForm" method="POST" action="">
+                {% csrf_token %}
+                <input type="hidden" name="next" id="deleteCourseNextInput" value="">
+                <div class="modal-body p-4" style="color: var(--cs-text-body);">
+                    <p class="mb-2">Are you sure you want to delete course <strong id="deleteCourseTargetTitle" style="color: var(--cs-text-title);"></strong>?</p>
+                    <p id="deleteCourseWarningText" class="small text-danger mb-0">
+                        <i class="bi bi-info-circle me-1"></i> This action is permanent and cannot be undone.
+                    </p>
+                </div>
+                <div class="modal-footer" style="border-top: 1px solid var(--cs-border-light); padding: 1rem 1.5rem;">
+                    <button type="button" class="glass-pill-btn px-4 py-2" data-bs-dismiss="modal">Cancel</button>
+                    <button id="deleteCourseSubmitBtn" type="submit" class="btn btn-danger px-4 py-2 d-inline-flex align-items-center gap-2" style="border-radius: 10px; font-weight: 600;">
+                        <i class="bi bi-trash3-fill"></i> Delete Permanently
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    if (window.__csAdminDeleteCourseModalInit) return;
+    window.__csAdminDeleteCourseModalInit = true;
+
+    document.addEventListener('DOMContentLoaded', function () {
+        const deleteModal = document.getElementById('deleteCourseModal');
+        if (!deleteModal) return;
+
+        deleteModal.addEventListener('show.bs.modal', function (event) {
+            const button = event.relatedTarget;
+            if (!button) return;
+
+            const courseId = button.getAttribute('data-course-id') || '';
+            const deleteUrl = button.getAttribute('data-delete-url') || ('/admin-portal/courses/' + courseId + '/delete/');
+            const courseTitle = button.getAttribute('data-course-title') || 'this course';
+            const enrollmentsCount = parseInt(button.getAttribute('data-enrollments-count') || '0', 10);
+            const paymentsCount = parseInt(button.getAttribute('data-payments-count') || '0', 10);
+            const nextUrl = button.getAttribute('data-next-url') || '';
+
+            const titleElem = document.getElementById('deleteCourseTargetTitle');
+            const formElem = document.getElementById('deleteCourseForm');
+            const nextElem = document.getElementById('deleteCourseNextInput');
+            const warningElem = document.getElementById('deleteCourseWarningText');
+            const submitBtn = document.getElementById('deleteCourseSubmitBtn');
+
+            if (titleElem) titleElem.textContent = courseTitle;
+            if (formElem) formElem.action = deleteUrl;
+            if (nextElem) nextElem.value = nextUrl;
+
+            if (enrollmentsCount > 0 || paymentsCount > 0) {
+                if (warningElem) {
+                    warningElem.className = 'small text-warning mb-0';
+                    warningElem.innerHTML = '<i class="bi bi-shield-exclamation me-1"></i> This course has ' + enrollmentsCount + ' enrollment(s) and ' + paymentsCount + ' payment record(s). Confirming will move it to <strong>Draft</strong> instead of deleting to protect student access and payment history.';
+                }
+                if (submitBtn) {
+                    submitBtn.className = 'btn btn-warning px-4 py-2 d-inline-flex align-items-center gap-2';
+                    submitBtn.innerHTML = '<i class="bi bi-archive-fill"></i> Move to Draft';
+                }
+            } else {
+                if (warningElem) {
+                    warningElem.className = 'small text-danger mb-0';
+                    warningElem.innerHTML = '<i class="bi bi-info-circle me-1"></i> This action is permanent and cannot be undone.';
+                }
+                if (submitBtn) {
+                    submitBtn.className = 'btn btn-danger px-4 py-2 d-inline-flex align-items-center gap-2';
+                    submitBtn.innerHTML = '<i class="bi bi-trash3-fill"></i> Delete Permanently';
+                }
+            }
+        });
+    });
+})();
+</script>

@@ -14,11 +14,12 @@ from django.views.decorators.clickjacking import xframe_options_sameorigin
 from Instructor.course_materials import (
     emit_course_material_messages,
     emit_form_error_messages,
+    get_safe_redirect_url,
     serve_protected_course_content_file,
     user_is_admin,
 )
 from Instructor.models import Course, CourseContent, Instructor
-from Student.models import Enrollment, Order, OrderItem, Student
+from Student.models import Cart, Enrollment, Order, OrderItem, Student
 from .forms import (
     AdminCourseContentForm,
     AdminInstructorForm,
@@ -111,13 +112,21 @@ def admin_logout(request):
 def admin_dashboard(request):
     raw_revenue = Order.objects.filter(status='PAID').aggregate(total=Sum('total_amount'))['total'] or Decimal('0.00')
     total_revenue = Decimal(str(raw_revenue)).quantize(Decimal('0.01'))
+    recent_courses = (
+        Course.objects.select_related('instructor__user')
+        .annotate(
+            enrollments_count=Count('enrollments', distinct=True),
+            order_items_count=Count('order_items', distinct=True),
+        )
+        .order_by('-created_date')[:15]
+    )
     stats = {
         'total_students': Student.objects.count(),
         'total_instructors': Instructor.objects.count(),
         'total_courses': Course.objects.count(),
         'total_receipts': Order.objects.count(),
         'total_revenue': total_revenue,
-        'recent_courses': Course.objects.select_related('instructor__user').order_by('-created_date')[:15],
+        'recent_courses': recent_courses,
     }
     return render(request, 'Admin/dashboard.html', {
         'stats': stats,
@@ -129,22 +138,56 @@ def admin_dashboard(request):
 
 @admin_required
 def course_list(request):
-    courses = Course.objects.select_related('instructor__user').order_by('-created_date')
+    all_courses_qs = Course.objects.select_related('instructor__user')
+    courses = (
+        all_courses_qs
+        .annotate(
+            enrollments_count=Count('enrollments', distinct=True),
+            active_enrollments=Count('enrollments', filter=Q(enrollments__status__in=Enrollment.ACTIVE_STATUSES), distinct=True),
+            order_items_count=Count('order_items', distinct=True),
+        )
+        .order_by('-created_date', '-id')
+    )
     search_query = request.GET.get('q', '').strip()
     selected_category = request.GET.get('category', '').strip()
+    selected_instructor = request.GET.get('instructor', '').strip()
+    selected_status = request.GET.get('status', '').strip()
 
     if search_query:
-        courses = courses.filter(
+        normalized_q = ' '.join(search_query.split())
+        courses = courses.annotate(
+            instructor_full_name=Concat('instructor__user__first_name', Value(' '), 'instructor__user__last_name')
+        ).filter(
             Q(course_title__icontains=search_query) |
             Q(category__icontains=search_query) |
-            Q(description__icontains=search_query)
+            Q(description__icontains=search_query) |
+            Q(instructor__user__username__icontains=search_query) |
+            Q(instructor__user__first_name__icontains=search_query) |
+            Q(instructor__user__last_name__icontains=search_query) |
+            Q(instructor_full_name__icontains=normalized_q)
         )
 
     if selected_category:
         courses = courses.filter(category__iexact=selected_category)
 
+    if selected_instructor == 'unassigned':
+        courses = courses.filter(instructor__isnull=True)
+    elif selected_instructor.isdigit():
+        courses = courses.filter(instructor_id=int(selected_instructor))
+    else:
+        selected_instructor = ''
+
+    if selected_status in {'Published', 'Draft'}:
+        courses = courses.filter(status=selected_status)
+    else:
+        selected_status = ''
+
     categories = Course.objects.values_list('category', flat=True).distinct().order_by('category')
+    instructors = Instructor.objects.select_related('user').order_by('user__first_name', 'user__username')
     total_courses = courses.count()
+    all_courses_count = all_courses_qs.count()
+    published_courses_count = all_courses_qs.filter(status='Published').count()
+    draft_courses_count = all_courses_qs.filter(status='Draft').count()
     page_obj, paginator, extra_query = _paginate_queryset(request, courses, per_page=10)
 
     return render(request, 'Admin/course_list.html', {
@@ -153,22 +196,29 @@ def course_list(request):
         'paginator': paginator,
         'is_paginated': page_obj.has_other_pages(),
         'categories': categories,
+        'instructors': instructors,
         'search_query': search_query,
         'selected_category': selected_category,
+        'selected_instructor': selected_instructor,
+        'selected_status': selected_status,
         'total_courses': total_courses,
+        'all_courses_count': all_courses_count,
+        'published_courses_count': published_courses_count,
+        'draft_courses_count': draft_courses_count,
         'extra_query': extra_query,
     })
 
 
 @admin_required
 def add_course(request):
+    next_url = get_safe_redirect_url(request, allowed_prefix='/admin-portal/')
     if request.method == 'POST':
         form = CourseForm(request.POST, request.FILES)
         if form.is_valid():
             course = form.save()
             messages.success(request, f"Course '{course.course_title}' has been successfully created!")
             emit_course_material_messages(request, form.material_summary)
-            return redirect('admin_portal:admin_dashboard')
+            return redirect(next_url or reverse('admin_portal:admin_dashboard'))
         emit_form_error_messages(request, form, "Please correct the errors in the course form below.")
     else:
         form = CourseForm()
@@ -177,6 +227,9 @@ def add_course(request):
         'form': form,
         'action_title': 'Add New Course',
         'button_text': 'Create Course',
+        'next_url': next_url,
+        'back_url': next_url or reverse('admin_portal:course_list'),
+        'back_label': 'Back to Courses',
     })
 
 
@@ -199,6 +252,7 @@ def course_detail(request, course_id):
         'enrollments': enrollments,
         'contents': course.contents.all(),
         'total_enrollments_count': course.enrollments.count(),
+        'payment_records_count': course.order_items.count(),
         'course_revenue': course_revenue,
     })
 
@@ -206,6 +260,10 @@ def course_detail(request, course_id):
 @admin_required
 def edit_course(request, course_id):
     course = get_object_or_404(Course, id=course_id)
+    next_url = get_safe_redirect_url(request, allowed_prefix='/admin-portal/')
+    enrollments_count = course.enrollments.count()
+    payment_records_count = course.order_items.count()
+
     if request.method == 'POST':
         form = CourseForm(request.POST, request.FILES, instance=course)
         if form.is_valid():
@@ -217,8 +275,8 @@ def edit_course(request, course_id):
                 form.save_materials(updated)
             messages.success(request, f"Course '{updated.course_title}' has been updated successfully!")
             emit_course_material_messages(request, form.material_summary)
-            return redirect('admin_portal:admin_dashboard')
-        emit_form_error_messages(request, form, "Please correct the errors below.")
+            return redirect(next_url or reverse('admin_portal:admin_dashboard'))
+        emit_form_error_messages(request, form, "Please correct the errors in the course form below.")
     else:
         form = CourseForm(instance=course)
 
@@ -227,6 +285,11 @@ def edit_course(request, course_id):
         'course': course,
         'action_title': f"Edit Course: {course.course_title}",
         'button_text': 'Save Changes',
+        'next_url': next_url,
+        'back_url': next_url or reverse('admin_portal:course_list'),
+        'back_label': 'Back to Courses',
+        'enrollments_count': enrollments_count,
+        'payment_records_count': payment_records_count,
     })
 
 
@@ -317,12 +380,40 @@ def delete_course_content(request, content_id):
 
 @admin_required
 def delete_course(request, course_id):
+    """Safely delete an unused course, or archive to Draft if enrollments or payment records exist."""
     course = get_object_or_404(Course, id=course_id)
-    if request.method == 'POST':
-        title = course.course_title
+    next_url = get_safe_redirect_url(request, allowed_prefix='/admin-portal/')
+    fallback = reverse('admin_portal:admin_dashboard')
+
+    if request.method != 'POST':
+        messages.warning(request, "Please confirm course deletion using the Delete confirmation dialog.")
+        return redirect(next_url or fallback)
+
+    enrollment_count = course.enrollments.count()
+    payment_count = course.order_items.count()
+
+    if enrollment_count > 0 or payment_count > 0:
+        with transaction.atomic():
+            if course.status != 'Draft':
+                course.status = 'Draft'
+                course.save(update_fields=['status'])
+            Cart.objects.filter(course=course).delete()
+        messages.warning(
+            request,
+            (
+                f"Course '{course.course_title}' has {enrollment_count} enrollment record(s) and "
+                f"{payment_count} payment record(s), so it was moved to Draft instead of deleting to "
+                "safely preserve student access and payment history."
+            ),
+        )
+        return redirect(next_url or fallback)
+
+    title = course.course_title
+    with transaction.atomic():
+        Cart.objects.filter(course=course).delete()
         course.delete()
-        messages.success(request, f"Course '{title}' has been permanently deleted.")
-    return redirect('admin_portal:admin_dashboard')
+    messages.success(request, f"Course '{title}' has been permanently deleted.")
+    return redirect(next_url or fallback)
 
 
 # ─── Student CRUD ─────────────────────────────────────────────────────────────

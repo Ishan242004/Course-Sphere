@@ -75,9 +75,19 @@
                         <a href="{% url 'admin_portal:add_course_content_for_course' course.id %}" class="glass-pill-btn py-2 px-3" style="color: #10B981 !important; border-color: rgba(16, 185, 129, 0.35) !important;">
                             <i class="bi bi-file-earmark-arrow-up-fill"></i> Add Notes / Video
                         </a>
-                        <a href="{% url 'admin_portal:edit_course' course.id %}" class="glass-btn-primary py-2 px-4">
+                        <a href="{% url 'admin_portal:edit_course' course.id %}?next={{ request.get_full_path|urlencode }}" class="glass-btn-primary py-2 px-4">
                             <i class="bi bi-pencil-square"></i> Edit Course
                         </a>
+                        <button type="button" class="glass-pill-btn py-2 px-3 text-danger border-danger border-opacity-25"
+                            data-bs-toggle="modal" data-bs-target="#deleteCourseModal"
+                            data-course-id="{{ course.id }}"
+                            data-course-title="{{ course.course_title }}"
+                            data-delete-url="{% url 'admin_portal:delete_course' course.id %}"
+                            data-enrollments-count="{{ total_enrollments_count }}"
+                            data-payments-count="{{ payment_records_count }}"
+                            data-next-url="{% url 'admin_portal:course_list' %}">
+                            <i class="bi bi-trash3"></i> Delete
+                        </button>
                     </div>
                 </div>
             </div>
@@ -163,4 +173,5 @@
         </div>
     </div>
 </div>
+{% include 'Admin/includes/delete_course_modal.html' %}
 {% endblock %}
