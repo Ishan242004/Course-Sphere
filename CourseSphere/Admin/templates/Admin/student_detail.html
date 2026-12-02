@@ -28,7 +28,7 @@
                     {% endif %}
                 </div>
                 <div class="small" style="color: var(--cs-text-muted); font-family: var(--font-mono);">
-                    @{{ student.user.username }} · Roll: {{ student.roll_number|default:"N/A" }} · {{ student.user.email }}
+                    ID #{{ student.id }} · @{{ student.user.username }} · Roll: {{ student.roll_number|default:"N/A" }} · {{ student.user.email }}
                 </div>
             </div>
         </div>
@@ -58,9 +58,10 @@
         <div class="cs-panel p-4">
             <h5 class="fw-bold mb-3 pb-2" style="color: var(--cs-text-title); border-bottom: 1px solid var(--cs-border-light);">Account Metadata</h5>
             <div class="d-flex flex-column gap-2 small">
-                <div class="d-flex justify-content-between py-1"><span style="color: var(--cs-text-muted);">Phone</span><strong style="color: var(--cs-text-title); font-family: var(--font-mono);">{{ student.phone|default:"—" }}</strong></div>
+                <div class="d-flex justify-content-between py-1"><span style="color: var(--cs-text-muted);">Student ID</span><strong style="color: var(--cs-primary); font-family: var(--font-mono);">#{{ student.id }}</strong></div>
+                <div class="d-flex justify-content-between py-1"><span style="color: var(--cs-text-muted);">Phone Number</span><strong style="color: var(--cs-text-title); font-family: var(--font-mono);">{{ student.phone|default:"—" }}</strong></div>
                 <div class="d-flex justify-content-between py-1"><span style="color: var(--cs-text-muted);">Roll Number</span><strong style="color: var(--cs-text-title); font-family: var(--font-mono);">{{ student.roll_number|default:"—" }}</strong></div>
-                <div class="d-flex justify-content-between py-1"><span style="color: var(--cs-text-muted);">Joined</span><strong style="color: var(--cs-text-title);">{{ student.created_at|date:"M d, Y" }}</strong></div>
+                <div class="d-flex justify-content-between py-1"><span style="color: var(--cs-text-muted);">Registration Date</span><strong style="color: var(--cs-text-title);">{{ student.created_at|date:"M d, Y" }}</strong></div>
                 <div class="d-flex justify-content-between py-1"><span style="color: var(--cs-text-muted);">Enrolled Courses</span><strong style="color: var(--cs-primary); font-family: var(--font-mono);">{{ enrollments.count }}</strong></div>
                 <div class="d-flex justify-content-between py-1"><span style="color: var(--cs-text-muted);">Total Orders</span><strong style="color: #10B981; font-family: var(--font-mono);">{{ orders.count }}</strong></div>
             </div>

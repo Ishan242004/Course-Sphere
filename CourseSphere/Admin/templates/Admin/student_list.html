@@ -21,9 +21,12 @@
                     {{ total_students }} Student{{ total_students|pluralize }}
                 </span>
             </div>
-            <p class="mb-0" style="color: var(--cs-text-muted);">Create, view, edit, or manage registered student accounts and enrollments.</p>
+            <p class="mb-0" style="color: var(--cs-text-muted);">View, search, edit, and manage all registered student accounts across CourseSphere.</p>
         </div>
-        <div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'admin_portal:instructor_list' %}" class="glass-pill-btn d-inline-flex align-items-center gap-2" style="padding: 0.65rem 1.2rem; font-weight: 600;">
+                <i class="bi bi-person-video3"></i> View Instructors
+            </a>
             <a href="{% url 'admin_portal:add_student' %}" class="glass-btn-primary d-inline-flex align-items-center gap-2" style="padding: 0.65rem 1.4rem; font-weight: 700;">
                 <i class="bi bi-person-plus-fill"></i> Add New Student
             </a>
@@ -32,19 +35,19 @@
 
     <form method="GET" action="{% url 'admin_portal:student_list' %}" class="row g-3 align-items-end">
         <div class="col-md-6 col-lg-5">
-            <label class="form-label small text-uppercase fw-bold" style="color: var(--cs-text-muted); font-family: var(--font-mono); font-size: 0.72rem;">
-                <i class="bi bi-search me-1" style="color: var(--cs-primary);"></i> Search Students
+            <label for="studentSearchInput" class="form-label small text-uppercase fw-bold" style="color: var(--cs-text-muted); font-family: var(--font-mono); font-size: 0.72rem;">
+                <i class="bi bi-search me-1" style="color: var(--cs-primary);"></i> Search by Name or Email
             </label>
             <div class="input-group-custom">
                 <span class="input-icon"><i class="bi bi-search"></i></span>
-                <input type="text" name="q" value="{{ search_query }}" class="form-control" placeholder="Name, username, email, phone, roll no..." autocomplete="off">
+                <input id="studentSearchInput" type="text" name="q" value="{{ search_query }}" class="form-control" placeholder="Search by name, email, username, ID, phone..." autocomplete="off">
             </div>
         </div>
         <div class="col-md-4 col-lg-4">
-            <label class="form-label small text-uppercase fw-bold" style="color: var(--cs-text-muted); font-family: var(--font-mono); font-size: 0.72rem;">
+            <label for="studentStatusSelect" class="form-label small text-uppercase fw-bold" style="color: var(--cs-text-muted); font-family: var(--font-mono); font-size: 0.72rem;">
                 <i class="bi bi-funnel me-1" style="color: var(--cs-primary);"></i> Account Status
             </label>
-            <select name="status" class="form-select">
+            <select id="studentStatusSelect" name="status" class="form-select">
                 <option value="">All Statuses</option>
                 <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active Accounts</option>
                 <option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>Inactive Accounts</option>
@@ -52,10 +55,10 @@
         </div>
         <div class="col-md-2 col-lg-3 d-flex gap-2">
             <button type="submit" class="glass-btn-primary flex-grow-1" style="height: 48px; border-radius: 10px;">
-                <i class="bi bi-filter"></i> Apply
+                <i class="bi bi-search"></i> Search
             </button>
             {% if search_query or status_filter %}
-            <a href="{% url 'admin_portal:student_list' %}" class="glass-pill-btn d-inline-flex align-items-center justify-content-center" title="Reset Filters" style="height: 48px; width: 48px; padding: 0;">
+            <a href="{% url 'admin_portal:student_list' %}" class="glass-pill-btn d-inline-flex align-items-center justify-content-center" title="Reset Filters" aria-label="Reset Filters" style="height: 48px; width: 48px; padding: 0;">
                 <i class="bi bi-arrow-counterclockwise"></i>
             </a>
             {% endif %}
@@ -63,19 +66,50 @@
     </form>
 </div>
 
-<!-- Students Table -->
+<!-- Real Database Student KPI Strip -->
+<div class="row g-3 mb-4">
+    <div class="col-sm-4">
+        <div class="glass-stat-card h-100" style="border-top: 3px solid var(--cs-sphere-cyan);">
+            <div class="d-flex align-items-center justify-content-between mb-1">
+                <span class="small fw-bold text-uppercase" style="color: var(--cs-text-muted); font-size: 0.72rem; letter-spacing: 0.06em; font-family: var(--font-mono);">Registered Students</span>
+                <i class="bi bi-backpack2-fill fs-5" style="color: var(--cs-sphere-cyan);"></i>
+            </div>
+            <div class="display-6 fw-extrabold mb-0" style="color: var(--cs-text-title);">{{ all_students_count }}</div>
+        </div>
+    </div>
+    <div class="col-sm-4">
+        <div class="glass-stat-card h-100" style="border-top: 3px solid #10B981;">
+            <div class="d-flex align-items-center justify-content-between mb-1">
+                <span class="small fw-bold text-uppercase" style="color: var(--cs-text-muted); font-size: 0.72rem; letter-spacing: 0.06em; font-family: var(--font-mono);">Active Accounts</span>
+                <i class="bi bi-person-check-fill fs-5" style="color: #10B981;"></i>
+            </div>
+            <div class="display-6 fw-extrabold mb-0" style="color: #10B981;">{{ active_students_count }}</div>
+        </div>
+    </div>
+    <div class="col-sm-4">
+        <div class="glass-stat-card h-100" style="border-top: 3px solid var(--cs-primary);">
+            <div class="d-flex align-items-center justify-content-between mb-1">
+                <span class="small fw-bold text-uppercase" style="color: var(--cs-text-muted); font-size: 0.72rem; letter-spacing: 0.06em; font-family: var(--font-mono);">Matching Records</span>
+                <i class="bi bi-funnel-fill fs-5" style="color: var(--cs-primary);"></i>
+            </div>
+            <div class="display-6 fw-extrabold mb-0" style="color: var(--cs-primary);">{{ total_students }}</div>
+        </div>
+    </div>
+</div>
+
+<!-- Students Table (Desktop) & Responsive Cards (Mobile/Tablet) -->
 <div class="glass-table-wrapper mb-4">
     {% if students %}
-    <div class="table-responsive">
+    <div class="table-responsive d-none d-lg-block">
         <table class="glass-table align-middle">
             <thead>
                 <tr>
-                    <th style="min-width: 220px;">Student</th>
-                    <th style="width: 140px;">Roll Number</th>
-                    <th style="min-width: 200px;">Contact</th>
-                    <th style="width: 110px;">Enrolled</th>
-                    <th style="width: 110px;">Status</th>
-                    <th style="width: 130px;">Joined</th>
+                    <th style="min-width: 210px;">Name</th>
+                    <th style="width: 145px;">Student ID</th>
+                    <th style="min-width: 200px;">Email</th>
+                    <th style="width: 145px;">Phone Number</th>
+                    <th style="width: 145px;">Registration Date</th>
+                    <th style="width: 105px;">Enrolled</th>
                     <th class="text-end" style="width: 145px; padding-right: 1.5rem;">Actions</th>
                 </tr>
             </thead>
@@ -87,46 +121,59 @@
                             <div style="width: 38px; height: 38px; border-radius: 10px; background: var(--cs-gradient-sphere); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; flex-shrink: 0;">
                                 {{ s.user.first_name|default:s.user.username|slice:":1"|upper }}
                             </div>
-                            <div>
-                                <div class="fw-bold" style="color: var(--cs-text-title); font-size: 0.94rem;">{{ s.user.get_full_name|default:s.user.username }}</div>
-                                <div class="small" style="color: var(--cs-text-muted); font-family: var(--font-mono);">@{{ s.user.username }}</div>
+                            <div class="min-w-0">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="fw-bold text-truncate" style="color: var(--cs-text-title); font-size: 0.94rem;">{{ s.user.get_full_name|default:s.user.username }}</span>
+                                    {% if s.user.is_active %}
+                                    <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25" style="font-size: 0.66rem;">Active</span>
+                                    {% else %}
+                                    <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25" style="font-size: 0.66rem;">Inactive</span>
+                                    {% endif %}
+                                </div>
+                                <div class="small text-truncate" style="color: var(--cs-text-muted); font-family: var(--font-mono);">@{{ s.user.username }}</div>
                             </div>
                         </div>
                     </td>
+
                     <td style="white-space: nowrap;">
-                        <span class="badge" style="background: var(--cs-primary-light); color: var(--cs-primary); border: 1px solid var(--cs-primary-border); font-family: var(--font-mono);">
-                            {{ s.roll_number|default:"N/A" }}
+                        <span class="badge d-inline-block" style="background: var(--cs-primary-light); color: var(--cs-primary); border: 1px solid var(--cs-primary-border); font-family: var(--font-mono);">
+                            #{{ s.id }}
                         </span>
+                        {% if s.roll_number %}
+                        <div class="small mt-1" style="color: var(--cs-text-muted); font-family: var(--font-mono); font-size: 0.74rem;">{{ s.roll_number }}</div>
+                        {% endif %}
                     </td>
+
                     <td>
-                        <div class="small" style="color: var(--cs-text-title);">{{ s.user.email|default:"—" }}</div>
-                        <div class="small" style="color: var(--cs-text-muted); font-family: var(--font-mono);">{{ s.phone|default:"No phone" }}</div>
+                        <div class="small text-break" style="color: var(--cs-text-title);">{{ s.user.email|default:"—" }}</div>
                     </td>
+
+                    <td style="white-space: nowrap;">
+                        <span class="small" style="color: var(--cs-text-body); font-family: var(--font-mono);">{{ s.phone|default:"—" }}</span>
+                    </td>
+
+                    <td style="white-space: nowrap;">
+                        <div class="small fw-semibold" style="color: var(--cs-text-title);">{{ s.created_at|date:"M d, Y" }}</div>
+                        <div class="small" style="color: var(--cs-text-muted); font-family: var(--font-mono); font-size: 0.73rem;">{{ s.created_at|date:"H:i" }}</div>
+                    </td>
+
                     <td style="white-space: nowrap;">
                         <span class="fw-bold" style="color: var(--cs-primary); font-family: var(--font-mono);">{{ s.enrollments_count }}</span>
                         <span class="small" style="color: var(--cs-text-muted);">course{{ s.enrollments_count|pluralize }}</span>
                     </td>
-                    <td style="white-space: nowrap;">
-                        {% if s.user.is_active %}
-                        <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25">Active</span>
-                        {% else %}
-                        <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25">Inactive</span>
-                        {% endif %}
-                    </td>
-                    <td style="white-space: nowrap; color: var(--cs-text-muted); font-size: 0.83rem;">
-                        {{ s.created_at|date:"M d, Y" }}
-                    </td>
+
                     <td class="text-end" style="white-space: nowrap; padding-right: 1.5rem;">
                         <div class="d-inline-flex align-items-center gap-2">
-                            <a href="{% url 'admin_portal:student_detail' s.id %}" class="glass-pill-btn" title="View Student" style="font-size: 0.82rem; width: 34px; height: 34px; padding: 0; border-radius: 9px;">
+                            <a href="{% url 'admin_portal:student_detail' s.id %}" class="glass-pill-btn" title="View Student" aria-label="View {{ s.user.get_full_name|default:s.user.username }}" style="font-size: 0.82rem; width: 34px; height: 34px; padding: 0; border-radius: 9px;">
                                 <i class="bi bi-eye"></i>
                             </a>
-                            <a href="{% url 'admin_portal:edit_student' s.id %}" class="glass-pill-btn" title="Edit Student" style="font-size: 0.82rem; width: 34px; height: 34px; padding: 0; border-radius: 9px; color: var(--cs-primary) !important; border-color: var(--cs-primary-border) !important;">
+                            <a href="{% url 'admin_portal:edit_student' s.id %}" class="glass-pill-btn" title="Edit Student" aria-label="Edit {{ s.user.get_full_name|default:s.user.username }}" style="font-size: 0.82rem; width: 34px; height: 34px; padding: 0; border-radius: 9px; color: var(--cs-primary) !important; border-color: var(--cs-primary-border) !important;">
                                 <i class="bi bi-pencil-square"></i>
                             </a>
                             <button type="button"
                                     class="glass-pill-btn"
                                     title="Delete Student"
+                                    aria-label="Delete {{ s.user.get_full_name|default:s.user.username }}"
                                     data-bs-toggle="modal"
                                     data-bs-target="#adminDeleteModal"
                                     data-delete-url="{% url 'admin_portal:delete_student' s.id %}"
@@ -143,6 +190,68 @@
             </tbody>
         </table>
     </div>
+
+    <!-- Responsive Mobile & Tablet Cards -->
+    <div class="d-lg-none p-3 d-flex flex-column gap-3">
+        {% for s in students %}
+        <article class="glass-inner-card p-3">
+            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                <div class="d-flex align-items-center gap-2 min-w-0">
+                    <div style="width: 36px; height: 36px; border-radius: 10px; background: var(--cs-gradient-sphere); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; flex-shrink: 0;">
+                        {{ s.user.first_name|default:s.user.username|slice:":1"|upper }}
+                    </div>
+                    <div class="min-w-0">
+                        <div class="fw-bold text-truncate" style="color: var(--cs-text-title); font-size: 0.95rem;">{{ s.user.get_full_name|default:s.user.username }}</div>
+                        <div class="small text-truncate" style="color: var(--cs-text-muted); font-family: var(--font-mono);">@{{ s.user.username }}</div>
+                    </div>
+                </div>
+                <span class="badge flex-shrink-0" style="background: var(--cs-primary-light); color: var(--cs-primary); border: 1px solid var(--cs-primary-border); font-family: var(--font-mono);">
+                    ID #{{ s.id }}
+                </span>
+            </div>
+
+            <div class="p-2 rounded-3 mb-3 d-flex flex-column gap-1 small" style="background: var(--cs-bg-card-subtle); border: 1px solid var(--cs-border-light);">
+                <div class="d-flex justify-content-between gap-2 min-w-0">
+                    <span style="color: var(--cs-text-muted);" class="flex-shrink-0">Email:</span>
+                    <span class="fw-semibold text-truncate min-w-0" style="color: var(--cs-text-title);">{{ s.user.email|default:"—" }}</span>
+                </div>
+                <div class="d-flex justify-content-between gap-2 min-w-0">
+                    <span style="color: var(--cs-text-muted);" class="flex-shrink-0">Phone:</span>
+                    <span class="fw-semibold" style="color: var(--cs-text-title); font-family: var(--font-mono);">{{ s.phone|default:"—" }}</span>
+                </div>
+                {% if s.roll_number %}
+                <div class="d-flex justify-content-between gap-2 min-w-0">
+                    <span style="color: var(--cs-text-muted);" class="flex-shrink-0">Roll No:</span>
+                    <span class="fw-semibold" style="color: var(--cs-text-title); font-family: var(--font-mono);">{{ s.roll_number }}</span>
+                </div>
+                {% endif %}
+                <div class="d-flex justify-content-between gap-2 min-w-0">
+                    <span style="color: var(--cs-text-muted);" class="flex-shrink-0">Registered:</span>
+                    <span class="fw-semibold" style="color: var(--cs-text-title);">{{ s.created_at|date:"M d, Y" }}</span>
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2">
+                <a href="{% url 'admin_portal:student_detail' s.id %}" class="glass-pill-btn py-2 px-3 small flex-grow-1">
+                    <i class="bi bi-eye"></i> View
+                </a>
+                <a href="{% url 'admin_portal:edit_student' s.id %}" class="glass-pill-btn py-2 px-3 small flex-grow-1" style="color: var(--cs-primary) !important; border-color: var(--cs-primary-border) !important;">
+                    <i class="bi bi-pencil-square"></i> Edit
+                </a>
+                <button type="button" class="glass-pill-btn py-2 px-3 small"
+                    data-bs-toggle="modal" data-bs-target="#adminDeleteModal"
+                    data-delete-url="{% url 'admin_portal:delete_student' s.id %}"
+                    data-delete-title="{{ s.user.get_full_name|default:s.user.username }}"
+                    data-delete-entity="Student"
+                    data-delete-warning="Deleting this student removes their account, cart items, enrollments, and payment history."
+                    style="color: #ff6c35 !important; border-color: rgba(255, 108, 53, 0.35) !important;">
+                    <i class="bi bi-trash3"></i> Delete
+                </button>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+
     {% include 'Admin/includes/pagination.html' with total_count=total_students %}
     {% else %}
     <div class="text-center py-5 p-4">
@@ -150,12 +259,25 @@
             <i class="bi bi-backpack2"></i>
         </div>
         <h5 class="fw-bold mb-2" style="color: var(--cs-text-title);">No Students Found</h5>
-        <p style="color: var(--cs-text-muted); max-width: 440px;" class="mx-auto mb-4">
-            {% if search_query or status_filter %}No students matched your current filters.{% else %}No students have been registered yet.{% endif %}
+        <p style="color: var(--cs-text-muted); max-width: 460px;" class="mx-auto mb-4">
+            {% if search_query %}
+            No registered students matched "{{ search_query }}". Try searching with a different name or email address, or reset your search.
+            {% elif status_filter %}
+            No registered students matched the selected account status filter.
+            {% else %}
+            No students have registered on CourseSphere yet.
+            {% endif %}
         </p>
-        <a href="{% url 'admin_portal:add_student' %}" class="glass-btn-primary px-4 py-2 d-inline-flex align-items-center gap-2">
-            <i class="bi bi-person-plus-fill"></i> Add First Student
-        </a>
+        <div class="d-flex flex-wrap justify-content-center gap-2">
+            {% if search_query or status_filter %}
+            <a href="{% url 'admin_portal:student_list' %}" class="glass-pill-btn px-4 py-2 d-inline-flex align-items-center gap-2">
+                <i class="bi bi-arrow-counterclockwise"></i> Clear Search &amp; Filters
+            </a>
+            {% endif %}
+            <a href="{% url 'admin_portal:add_student' %}" class="glass-btn-primary px-4 py-2 d-inline-flex align-items-center gap-2">
+                <i class="bi bi-person-plus-fill"></i> Add Student
+            </a>
+        </div>
     </div>
     {% endif %}
 </div>

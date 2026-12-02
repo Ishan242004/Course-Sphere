@@ -1,3 +1,4 @@
+import re
 from decimal import Decimal
 from functools import wraps
 from django.contrib import messages
@@ -5,7 +6,8 @@ from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, Q, Sum, Value
+from django.db.models.functions import Concat
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.clickjacking import xframe_options_sameorigin
@@ -49,6 +51,30 @@ def _paginate_queryset(request, queryset, per_page=10):
     query_params = request.GET.copy()
     query_params.pop('page', None)
     return page_obj, paginator, query_params.urlencode()
+
+
+def _apply_directory_search(queryset, search_query: str, *, extra_fields=(), id_prefixes=()):
+    """Filter Student/Instructor querysets by full/partial name, email, phone, extra fields, or ID."""
+    normalized = ' '.join(search_query.split())
+    annotated = queryset.annotate(full_name=Concat('user__first_name', Value(' '), 'user__last_name'))
+    query_filter = (
+        Q(full_name__icontains=normalized)
+        | Q(user__first_name__icontains=search_query)
+        | Q(user__last_name__icontains=search_query)
+        | Q(user__username__icontains=search_query)
+        | Q(user__email__icontains=search_query)
+        | Q(phone__icontains=search_query)
+    )
+    for field_name in extra_fields:
+        query_filter |= Q(**{f"{field_name}__icontains": search_query})
+
+    prefix_group = '|'.join(re.escape(p) for p in id_prefixes)
+    id_pattern = rf'^(?:#|(?:{prefix_group})-?#?)(\d+)$' if id_prefixes else r'^#(\d+)$'
+    match = re.match(id_pattern, normalized, re.IGNORECASE)
+    if match:
+        query_filter |= Q(id=int(match.group(1)))
+
+    return annotated.filter(query_filter)
 
 
 def admin_login(request):
@@ -303,22 +329,21 @@ def delete_course(request, course_id):
 
 @admin_required
 def student_list(request):
+    all_students_qs = Student.objects.select_related('user')
     students = (
-        Student.objects.select_related('user')
+        all_students_qs
         .annotate(enrollments_count=Count('enrollments', filter=Q(enrollments__status__in=Enrollment.ACTIVE_STATUSES), distinct=True))
-        .order_by('-created_at')
+        .order_by('-created_at', '-id')
     )
     search_query = request.GET.get('q', '').strip()
     status_filter = request.GET.get('status', '').strip().lower()
 
     if search_query:
-        students = students.filter(
-            Q(user__username__icontains=search_query) |
-            Q(user__first_name__icontains=search_query) |
-            Q(user__last_name__icontains=search_query) |
-            Q(user__email__icontains=search_query) |
-            Q(phone__icontains=search_query) |
-            Q(roll_number__icontains=search_query)
+        students = _apply_directory_search(
+            students,
+            search_query,
+            extra_fields=('roll_number',),
+            id_prefixes=('STU',),
         )
     if status_filter == 'active':
         students = students.filter(user__is_active=True)
@@ -326,6 +351,8 @@ def student_list(request):
         students = students.filter(user__is_active=False)
 
     total_students = students.count()
+    all_students_count = all_students_qs.count()
+    active_students_count = all_students_qs.filter(user__is_active=True).count()
     page_obj, paginator, extra_query = _paginate_queryset(request, students, per_page=10)
 
     return render(request, 'Admin/student_list.html', {
@@ -336,6 +363,8 @@ def student_list(request):
         'search_query': search_query,
         'status_filter': status_filter,
         'total_students': total_students,
+        'all_students_count': all_students_count,
+        'active_students_count': active_students_count,
         'extra_query': extra_query,
     })
 
@@ -420,22 +449,21 @@ def delete_student(request, student_id):
 
 @admin_required
 def instructor_list(request):
+    all_instructors_qs = Instructor.objects.select_related('user')
     instructors = (
-        Instructor.objects.select_related('user')
+        all_instructors_qs
         .annotate(courses_count=Count('courses', distinct=True))
-        .order_by('-created_at')
+        .order_by('-created_at', '-id')
     )
     search_query = request.GET.get('q', '').strip()
     selected_specialization = request.GET.get('specialization', '').strip()
 
     if search_query:
-        instructors = instructors.filter(
-            Q(user__username__icontains=search_query) |
-            Q(user__first_name__icontains=search_query) |
-            Q(user__last_name__icontains=search_query) |
-            Q(user__email__icontains=search_query) |
-            Q(phone__icontains=search_query) |
-            Q(specialization__icontains=search_query)
+        instructors = _apply_directory_search(
+            instructors,
+            search_query,
+            extra_fields=('specialization',),
+            id_prefixes=('INST',),
         )
     if selected_specialization:
         instructors = instructors.filter(specialization__iexact=selected_specialization)
@@ -448,6 +476,9 @@ def instructor_list(request):
         .order_by('specialization')
     )
     total_instructors = instructors.count()
+    all_instructors_count = all_instructors_qs.count()
+    active_instructors_count = all_instructors_qs.filter(user__is_active=True).count()
+    specializations_count = specializations.count()
     page_obj, paginator, extra_query = _paginate_queryset(request, instructors, per_page=10)
 
     return render(request, 'Admin/instructor_list.html', {
@@ -459,6 +490,9 @@ def instructor_list(request):
         'selected_specialization': selected_specialization,
         'search_query': search_query,
         'total_instructors': total_instructors,
+        'all_instructors_count': all_instructors_count,
+        'active_instructors_count': active_instructors_count,
+        'specializations_count': specializations_count,
         'extra_query': extra_query,
     })
 

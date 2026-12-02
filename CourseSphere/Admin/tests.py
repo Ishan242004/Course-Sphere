@@ -573,4 +573,178 @@ class AdminCourseMaterialsAndVideoTests(TestCase):
         self.assertContains(receipts_res, 'Paid Revenue: ₹6250.46')
 
 
+class AdminDirectoryTests(TestCase):
+    """Tests for Admin Students and Instructors listing pages, search, empty states, and permissions."""
+
+    def setUp(self):
+        self.client = Client()
+        self.student_list_url = reverse('admin_portal:student_list')
+        self.instructor_list_url = reverse('admin_portal:instructor_list')
+
+        self.admin_user = User.objects.create_user(
+            username='dir_admin',
+            email='dir_admin@coursesphere.com',
+            password='AdminPassword123',
+        )
+        Admin.objects.create(user=self.admin_user, phone='9900000001')
+
+        self.s1_user = User.objects.create_user(
+            username='rohan_s',
+            email='rohan.deshmukh@example.com',
+            first_name='Rohan',
+            last_name='Deshmukh',
+            password='Password123',
+        )
+        self.student_one = Student.objects.create(
+            user=self.s1_user,
+            phone='9811111111',
+            roll_number='STU-101',
+        )
+
+        self.s2_user = User.objects.create_user(
+            username='ananya_s',
+            email='ananya.iyer@example.com',
+            first_name='Ananya',
+            last_name='Iyer',
+            password='Password123',
+        )
+        self.student_two = Student.objects.create(
+            user=self.s2_user,
+            phone='9822222222',
+            roll_number='STU-102',
+        )
+
+        self.i1_user = User.objects.create_user(
+            username='kavita_i',
+            email='kavita.joshi@faculty.com',
+            first_name='Kavita',
+            last_name='Joshi',
+            password='Password123',
+        )
+        self.instructor_one = Instructor.objects.create(
+            user=self.i1_user,
+            phone='9833333333',
+            specialization='Machine Learning',
+        )
+
+        self.i2_user = User.objects.create_user(
+            username='vikram_i',
+            email='vikram.patel@faculty.com',
+            first_name='Vikram',
+            last_name='Patel',
+            password='Password123',
+        )
+        self.instructor_two = Instructor.objects.create(
+            user=self.i2_user,
+            phone='9844444444',
+            specialization='Cloud Security',
+        )
+
+    def test_only_authorized_admins_can_access_student_and_instructor_lists(self):
+        # 1. Guest redirected to admin login
+        for url in (self.student_list_url, self.instructor_list_url):
+            guest_res = self.client.get(url)
+            self.assertRedirects(guest_res, f"{reverse('admin_portal:admin_login')}?next={url}")
+
+        # 2. Student account blocked cleanly on both listing pages
+        for url in (self.student_list_url, self.instructor_list_url):
+            self.client.login(username='rohan_s', password='Password123')
+            stu_res = self.client.get(url, follow=True)
+            self.assertRedirects(stu_res, reverse('admin_portal:admin_login'))
+            self.assertContains(stu_res, "Access denied. Administrator privileges required.")
+            self.client.logout()
+
+        # 3. Instructor account blocked cleanly on both listing pages
+        for url in (self.student_list_url, self.instructor_list_url):
+            self.client.login(username='kavita_i', password='Password123')
+            inst_res = self.client.get(url, follow=True)
+            self.assertRedirects(inst_res, reverse('admin_portal:admin_login'))
+            self.assertContains(inst_res, "Access denied. Administrator privileges required.")
+            self.client.logout()
+
+        # 4. Authorized Admin can access both listing pages
+        self.client.login(username='dir_admin', password='AdminPassword123')
+        self.assertEqual(self.client.get(self.student_list_url).status_code, 200)
+        self.assertEqual(self.client.get(self.instructor_list_url).status_code, 200)
+
+    def test_student_listing_fields_and_search_by_name_and_email(self):
+        self.client.login(username='dir_admin', password='AdminPassword123')
+
+        res = self.client.get(self.student_list_url)
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'Admin/student_list.html')
+
+        # Displays Name, Student ID, Email, Phone Number, Registration Date
+        self.assertContains(res, 'Rohan Deshmukh')
+        self.assertContains(res, f'#{self.student_one.id}')
+        self.assertContains(res, 'STU-101')
+        self.assertContains(res, 'rohan.deshmukh@example.com')
+        self.assertContains(res, '9811111111')
+        self.assertContains(res, self.student_one.created_at.strftime('%b %d, %Y'))
+        self.assertContains(res, 'Ananya Iyer')
+
+        # Search by full name ("Rohan Deshmukh")
+        res_name = self.client.get(self.student_list_url, {'q': 'Rohan Deshmukh'})
+        self.assertContains(res_name, 'Rohan Deshmukh')
+        self.assertNotContains(res_name, 'Ananya Iyer')
+
+        # Search by email (case-insensitive)
+        res_email = self.client.get(self.student_list_url, {'q': 'ANANYA.IYER@EXAMPLE.COM'})
+        self.assertContains(res_email, 'Ananya Iyer')
+        self.assertNotContains(res_email, 'Rohan Deshmukh')
+
+        # Search empty state shows helpful message and reset button
+        res_none = self.client.get(self.student_list_url, {'q': 'NoSuchStudentXYZ'})
+        self.assertEqual(res_none.status_code, 200)
+        self.assertContains(res_none, 'No Students Found')
+        self.assertContains(res_none, 'NoSuchStudentXYZ')
+        self.assertContains(res_none, 'Clear Search')
+
+    def test_instructor_listing_fields_and_search_by_name_and_email(self):
+        self.client.login(username='dir_admin', password='AdminPassword123')
+
+        res = self.client.get(self.instructor_list_url)
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'Admin/instructor_list.html')
+
+        # Displays Name, Instructor ID, Email, Specialization, Registration Date
+        self.assertContains(res, 'Kavita Joshi')
+        self.assertContains(res, f'#{self.instructor_one.id}')
+        self.assertContains(res, 'kavita.joshi@faculty.com')
+        self.assertContains(res, 'Machine Learning')
+        self.assertContains(res, self.instructor_one.created_at.strftime('%b %d, %Y'))
+        self.assertContains(res, 'Vikram Patel')
+
+        # Search by full name ("Kavita Joshi")
+        res_name = self.client.get(self.instructor_list_url, {'q': 'Kavita Joshi'})
+        self.assertContains(res_name, 'Kavita Joshi')
+        self.assertNotContains(res_name, 'Vikram Patel')
+
+        # Search by email (case-insensitive)
+        res_email = self.client.get(self.instructor_list_url, {'q': 'VIKRAM.PATEL@FACULTY.COM'})
+        self.assertContains(res_email, 'Vikram Patel')
+        self.assertNotContains(res_email, 'Kavita Joshi')
+
+        # Search empty state shows helpful message and reset button
+        res_none = self.client.get(self.instructor_list_url, {'q': 'NoSuchInstructorXYZ'})
+        self.assertEqual(res_none.status_code, 200)
+        self.assertContains(res_none, 'No Instructors Found')
+        self.assertContains(res_none, 'NoSuchInstructorXYZ')
+        self.assertContains(res_none, 'Clear Search')
+
+    def test_empty_database_states_for_students_and_instructors(self):
+        Student.objects.all().delete()
+        Instructor.objects.all().delete()
+        self.client.login(username='dir_admin', password='AdminPassword123')
+
+        stu_res = self.client.get(self.student_list_url)
+        self.assertContains(stu_res, 'No Students Found')
+        self.assertContains(stu_res, 'No students have registered on CourseSphere yet.')
+
+        inst_res = self.client.get(self.instructor_list_url)
+        self.assertContains(inst_res, 'No Instructors Found')
+        self.assertContains(inst_res, 'No instructors have joined CourseSphere yet.')
+
+
+
 

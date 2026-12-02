@@ -24,7 +24,7 @@
                     <span class="course-filter-pill">{{ instructor.specialization|default:"Faculty" }}</span>
                 </div>
                 <div class="small" style="color: var(--cs-text-muted); font-family: var(--font-mono);">
-                    @{{ instructor.user.username }} · {{ instructor.user.email }}
+                    ID #{{ instructor.id }} · @{{ instructor.user.username }} · {{ instructor.user.email }}
                 </div>
             </div>
         </div>
@@ -54,9 +54,10 @@
         <div class="cs-panel p-4">
             <h5 class="fw-bold mb-3 pb-2" style="color: var(--cs-text-title); border-bottom: 1px solid var(--cs-border-light);">Faculty Overview</h5>
             <div class="d-flex flex-column gap-2 small mb-3">
-                <div class="d-flex justify-content-between py-1"><span style="color: var(--cs-text-muted);">Phone</span><strong style="color: var(--cs-text-title); font-family: var(--font-mono);">{{ instructor.phone|default:"—" }}</strong></div>
+                <div class="d-flex justify-content-between py-1"><span style="color: var(--cs-text-muted);">Instructor ID</span><strong style="color: var(--cs-primary); font-family: var(--font-mono);">#{{ instructor.id }}</strong></div>
+                <div class="d-flex justify-content-between py-1"><span style="color: var(--cs-text-muted);">Phone Number</span><strong style="color: var(--cs-text-title); font-family: var(--font-mono);">{{ instructor.phone|default:"—" }}</strong></div>
                 <div class="d-flex justify-content-between py-1"><span style="color: var(--cs-text-muted);">Account Status</span><strong>{% if instructor.user.is_active %}Active{% else %}Inactive{% endif %}</strong></div>
-                <div class="d-flex justify-content-between py-1"><span style="color: var(--cs-text-muted);">Joined</span><strong style="color: var(--cs-text-title);">{{ instructor.created_at|date:"M d, Y" }}</strong></div>
+                <div class="d-flex justify-content-between py-1"><span style="color: var(--cs-text-muted);">Registration Date</span><strong style="color: var(--cs-text-title);">{{ instructor.created_at|date:"M d, Y" }}</strong></div>
                 <div class="d-flex justify-content-between py-1"><span style="color: var(--cs-text-muted);">Courses Authored</span><strong style="color: var(--cs-primary); font-family: var(--font-mono);">{{ courses.count }}</strong></div>
             </div>
             {% if instructor.bio %}
