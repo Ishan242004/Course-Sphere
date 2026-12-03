@@ -1,13 +1,86 @@
 from datetime import date
 from decimal import Decimal
+import os
 import uuid
+from PIL import Image, UnidentifiedImageError
 from django.core.exceptions import ValidationError
 from django.core.validators import FileExtensionValidator
 from django.db import models
 from django.db.models import Q
 from django.contrib.auth.models import User
 from django.utils import timezone
-from Instructor.models import Course, validate_image_size
+from Instructor.models import Course
+
+
+MAX_PROFILE_PHOTO_BYTES = 2 * 1024 * 1024  # 2 MB
+ALLOWED_PROFILE_PHOTO_EXTENSIONS = ('jpg', 'jpeg', 'png')
+_ALLOWED_PROFILE_PHOTO_MIMES = {
+    'image/jpeg',
+    'image/jpg',
+    'image/pjpeg',
+    'image/png',
+    'image/x-png',
+}
+
+
+def student_profile_photo_upload_path(instance, filename: str) -> str:
+    """Generate a randomized storage path inside students/avatars/ without trusting client filenames."""
+    ext = os.path.splitext(filename or '')[1].lower()
+    if ext not in {'.jpg', '.jpeg', '.png'}:
+        ext = '.jpg'
+    student_tag = f"student_{instance.pk}" if getattr(instance, 'pk', None) else "student"
+    return f"students/avatars/{student_tag}_{uuid.uuid4().hex[:12]}{ext}"
+
+
+def validate_student_profile_photo_size(value):
+    """Ensure uploaded profile photos stay within the 2 MB server limit."""
+    if value and getattr(value, 'size', None) is not None and value.size > MAX_PROFILE_PHOTO_BYTES:
+        raise ValidationError("Profile photo file size cannot exceed 2 MB.")
+
+
+def validate_student_profile_photo_file(uploaded_file):
+    """Validate extension, size (<= 2 MB), MIME type, and actual JPEG/PNG image bytes."""
+    if not uploaded_file:
+        return
+
+    filename = getattr(uploaded_file, 'name', '') or ''
+    ext = os.path.splitext(filename)[1].lstrip('.').lower()
+    if ext not in ALLOWED_PROFILE_PHOTO_EXTENSIONS:
+        raise ValidationError("Only JPG, JPEG, and PNG image files are allowed.")
+
+    size = getattr(uploaded_file, 'size', None)
+    if size is not None:
+        if size == 0:
+            raise ValidationError("The uploaded profile picture file is empty.")
+        if size > MAX_PROFILE_PHOTO_BYTES:
+            raise ValidationError("Profile photo file size cannot exceed 2 MB.")
+
+    content_type = (getattr(uploaded_file, 'content_type', '') or '').split(';')[0].strip().lower()
+    if content_type and content_type not in _ALLOWED_PROFILE_PHOTO_MIMES:
+        raise ValidationError("Unsupported file type. Only JPG, JPEG, and PNG images are allowed.")
+
+    if hasattr(uploaded_file, 'read'):
+        was_closed = getattr(uploaded_file, 'closed', False)
+        try:
+            if was_closed and hasattr(uploaded_file, 'open'):
+                uploaded_file.open('rb')
+            if hasattr(uploaded_file, 'seek'):
+                uploaded_file.seek(0)
+            with Image.open(uploaded_file) as img:
+                img_format = (img.format or '').upper()
+                img.verify()
+        except (UnidentifiedImageError, OSError, ValueError) as exc:
+            raise ValidationError(
+                "Invalid or corrupted image file. Please upload a valid JPG, JPEG, or PNG image."
+            ) from exc
+        finally:
+            if was_closed and hasattr(uploaded_file, 'close'):
+                uploaded_file.close()
+            elif hasattr(uploaded_file, 'seek'):
+                uploaded_file.seek(0)
+
+        if img_format not in {'JPEG', 'PNG'}:
+            raise ValidationError("Only JPG, JPEG, and PNG image files are allowed.")
 
 
 class Student(models.Model):
@@ -22,16 +95,16 @@ class Student(models.Model):
     education = models.CharField(max_length=150, blank=True, default='', verbose_name='Education / Qualification')
     bio = models.TextField(max_length=1000, blank=True, default='', verbose_name='About / Learning Bio')
     profile_photo = models.ImageField(
-        upload_to='students/avatars/',
+        upload_to=student_profile_photo_upload_path,
         blank=True,
         null=True,
         verbose_name='Profile Photo',
         validators=[
             FileExtensionValidator(
-                allowed_extensions=['jpg', 'jpeg', 'png', 'webp', 'gif'],
-                message='Only jpg, jpeg, png, webp, and gif formats are allowed.',
+                allowed_extensions=ALLOWED_PROFILE_PHOTO_EXTENSIONS,
+                message='Only JPG, JPEG, and PNG image files are allowed.',
             ),
-            validate_image_size,
+            validate_student_profile_photo_size,
         ],
     )
     created_at = models.DateTimeField(auto_now_add=True)

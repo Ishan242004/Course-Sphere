@@ -6,7 +6,12 @@ from django.contrib.auth import authenticate
 from django.db import transaction
 from django.utils import timezone
 from CourseSphere.auth_utils import authenticate_portal_user
-from .models import Student
+from .models import (
+    ALLOWED_PROFILE_PHOTO_EXTENSIONS,
+    MAX_PROFILE_PHOTO_BYTES,
+    Student,
+    validate_student_profile_photo_file,
+)
 
 
 class StudentRegisterForm(forms.ModelForm):
@@ -279,8 +284,8 @@ class StudentLoginForm(forms.Form):
 class StudentProfileForm(forms.Form):
     """Profile update form for the authenticated Student (updates User + Student atomically)."""
 
-    MAX_PHOTO_BYTES = 5 * 1024 * 1024
-    ALLOWED_PHOTO_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.webp', '.gif'}
+    MAX_PHOTO_BYTES = MAX_PROFILE_PHOTO_BYTES
+    ALLOWED_PHOTO_EXTENSIONS = {f'.{ext}' for ext in ALLOWED_PROFILE_PHOTO_EXTENSIONS}
 
     first_name = forms.CharField(
         max_length=50,
@@ -404,11 +409,11 @@ class StudentProfileForm(forms.Form):
             'placeholder': 'Share your learning goals, background, and topics you want to master...',
         }),
     )
-    profile_photo = forms.ImageField(
+    profile_photo = forms.FileField(
         required=False,
         widget=forms.FileInput(attrs={
             'class': 'form-control',
-            'accept': 'image/jpeg,image/png,image/webp,image/gif',
+            'accept': '.jpg,.jpeg,.png,image/jpeg,image/png',
         }),
     )
     remove_photo = forms.BooleanField(
@@ -516,11 +521,7 @@ class StudentProfileForm(forms.Form):
         photo = self.cleaned_data.get('profile_photo')
         if not photo:
             return None
-        ext = os.path.splitext(photo.name or '')[1].lower()
-        if ext not in self.ALLOWED_PHOTO_EXTENSIONS:
-            raise forms.ValidationError("Only JPG, JPEG, PNG, WEBP, and GIF image files are allowed.")
-        if photo.size > self.MAX_PHOTO_BYTES:
-            raise forms.ValidationError("Profile photo size cannot exceed 5 MB.")
+        validate_student_profile_photo_file(photo)
         return photo
 
     def save(self) -> Student:
@@ -535,6 +536,9 @@ class StudentProfileForm(forms.Form):
             user.save(update_fields=['first_name', 'last_name', 'email'])
 
             student = self.student
+            old_photo_name = student.profile_photo.name if student.profile_photo else ''
+            old_photo_storage = student.profile_photo.storage if student.profile_photo else None
+
             student.roll_number = self.cleaned_data['roll_number']
             student.phone = self.cleaned_data['phone']
             student.date_of_birth = self.cleaned_data.get('date_of_birth')
@@ -546,13 +550,16 @@ class StudentProfileForm(forms.Form):
             student.bio = self.cleaned_data.get('bio', '').strip()
 
             uploaded_photo = self.cleaned_data.get('profile_photo')
+            remove_requested = bool(self.cleaned_data.get('remove_photo'))
             if uploaded_photo:
-                if student.profile_photo:
-                    student.profile_photo.delete(save=False)
                 student.profile_photo = uploaded_photo
-            elif self.cleaned_data.get('remove_photo') and student.profile_photo:
-                student.profile_photo.delete(save=False)
+            elif remove_requested and student.profile_photo:
                 student.profile_photo = None
 
             student.save()
+
+            new_photo_name = student.profile_photo.name if student.profile_photo else ''
+            if (uploaded_photo or remove_requested) and old_photo_name and old_photo_name != new_photo_name and old_photo_storage:
+                old_photo_storage.delete(old_photo_name)
+
             return student

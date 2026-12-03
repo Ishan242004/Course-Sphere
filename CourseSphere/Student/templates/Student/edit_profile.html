@@ -119,7 +119,7 @@
                 </span>
                 <h5 class="fw-bold mb-1" style="color: var(--cs-text-title);">Address &amp; Profile Bio</h5>
                 <p class="small mb-0" style="color: var(--cs-text-muted);">
-                    Residential location, academic background, and optional profile photo (JPG/PNG/WEBP, max 5MB).
+                    Residential location, academic background, and profile picture (JPG, JPEG, PNG — max 2 MB).
                 </p>
             </div>
             <div class="row g-3">
@@ -166,22 +166,41 @@
                     {% endif %}
                 </div>
                 <div class="col-12">
-                    <label for="{{ form.profile_photo.id_for_label }}" class="form-label fw-semibold">Profile Photo</label>
-                    <div class="glass-inner-card p-3 d-flex flex-column flex-sm-row align-items-sm-center gap-3">
-                        <div id="avatarPreviewBox" style="width: 64px; height: 64px; border-radius: 14px; overflow: hidden; flex-shrink: 0; background: var(--cs-gradient-sphere); display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; font-size: 1.5rem;">
+                    <label for="{{ form.profile_photo.id_for_label }}" class="form-label fw-semibold">Profile Picture</label>
+                    <div class="glass-inner-card p-3 p-md-4 d-flex flex-column flex-sm-row align-items-sm-center gap-4">
+                        <div id="avatarPreviewBox"
+                             data-existing-url="{% if student.profile_photo %}{{ student.profile_photo.url }}{% endif %}"
+                             data-initials="{{ student.user.first_name|default:student.user.username|slice:":1"|upper }}"
+                             style="width: 92px; height: 92px; border-radius: 18px; overflow: hidden; flex-shrink: 0; background: var(--cs-gradient-sphere); display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; font-size: 2rem; border: 2px solid var(--cs-primary-border);">
                             {% if student.profile_photo %}
-                            <img id="avatarPreviewImg" src="{{ student.profile_photo.url }}" alt="Current profile photo" style="width: 100%; height: 100%; object-fit: cover;">
+                            <img id="avatarPreviewImg" src="{{ student.profile_photo.url }}" alt="Current profile picture" style="width: 100%; height: 100%; object-fit: cover;">
                             {% else %}
                             <span id="avatarPreviewInitials">{{ student.user.first_name|default:student.user.username|slice:":1"|upper }}</span>
                             {% endif %}
                         </div>
-                        <div class="flex-grow-1">
-                            {{ form.profile_photo }}
-                            <div class="form-text small" style="color: var(--cs-text-muted);">Accepted formats: JPG, PNG, WEBP, GIF (max 5 MB).</div>
+                        <div class="flex-grow-1 min-w-0">
+                            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                                <span id="avatarPreviewBadge" class="badge rounded-pill" style="background: var(--cs-primary-light); color: var(--cs-primary); font-family: var(--font-mono);">
+                                    {% if student.profile_photo %}Current Profile Picture{% else %}No Profile Picture Yet{% endif %}
+                                </span>
+                                <span id="avatarPreviewMeta" class="small text-truncate" style="color: var(--cs-text-muted); font-family: var(--font-mono);">
+                                    {% if student.profile_photo %}Upload a new image below to replace it{% else %}Select JPG, JPEG, or PNG image{% endif %}
+                                </span>
+                            </div>
+                            <div class="d-flex flex-wrap flex-sm-nowrap align-items-center gap-2">
+                                {{ form.profile_photo }}
+                                <button id="clearPhotoSelectionBtn" type="button" class="glass-pill-btn py-2 px-3 small d-none flex-shrink-0">
+                                    <i class="bi bi-arrow-counterclockwise"></i> Reset
+                                </button>
+                            </div>
+                            <div class="form-text small mt-1" style="color: var(--cs-text-muted);">
+                                Accepted formats: JPG, JPEG, PNG · Maximum file size: 2 MB.
+                            </div>
+                            <div id="avatarClientError" class="alert alert-danger py-2 px-3 small mt-2 mb-0 d-none" role="alert"></div>
                             {% if student.profile_photo %}
                             <label class="form-check mt-2 small" style="cursor: pointer; color: var(--cs-text-body);">
                                 {{ form.remove_photo }}
-                                <span class="ms-1">Remove current profile photo</span>
+                                <span class="ms-1">Remove current profile picture</span>
                             </label>
                             {% endif %}
                         </div>
@@ -211,24 +230,108 @@
 document.addEventListener('DOMContentLoaded', function () {
     const fileInput = document.getElementById('{{ form.profile_photo.id_for_label }}');
     const previewBox = document.getElementById('avatarPreviewBox');
+    const badgeEl = document.getElementById('avatarPreviewBadge');
+    const metaEl = document.getElementById('avatarPreviewMeta');
+    const errorEl = document.getElementById('avatarClientError');
+    const clearBtn = document.getElementById('clearPhotoSelectionBtn');
+    const removeCheckbox = document.getElementById('{{ form.remove_photo.id_for_label }}');
     if (!fileInput || !previewBox) return;
+
+    const MAX_BYTES = 2 * 1024 * 1024;
+    const ALLOWED_EXTS = ['jpg', 'jpeg', 'png'];
+    const ALLOWED_MIMES = ['image/jpeg', 'image/jpg', 'image/pjpeg', 'image/png', 'image/x-png'];
+    const existingUrl = previewBox.getAttribute('data-existing-url') || '';
+    const initials = previewBox.getAttribute('data-initials') || 'S';
+
+    function restoreOriginalPreview() {
+        previewBox.innerHTML = '';
+        if (existingUrl) {
+            const img = document.createElement('img');
+            img.id = 'avatarPreviewImg';
+            img.src = existingUrl;
+            img.alt = 'Current profile picture';
+            img.style.width = '100%';
+            img.style.height = '100%';
+            img.style.objectFit = 'cover';
+            previewBox.appendChild(img);
+            if (badgeEl) badgeEl.textContent = 'Current Profile Picture';
+            if (metaEl) metaEl.textContent = 'Upload a new image below to replace it';
+        } else {
+            const span = document.createElement('span');
+            span.id = 'avatarPreviewInitials';
+            span.textContent = initials;
+            previewBox.appendChild(span);
+            if (badgeEl) badgeEl.textContent = 'No Profile Picture Yet';
+            if (metaEl) metaEl.textContent = 'Select JPG, JPEG, or PNG image';
+        }
+        if (clearBtn) clearBtn.classList.add('d-none');
+    }
+
+    function showClientError(message) {
+        if (!errorEl) return;
+        if (message) {
+            errorEl.textContent = message;
+            errorEl.classList.remove('d-none');
+        } else {
+            errorEl.textContent = '';
+            errorEl.classList.add('d-none');
+        }
+    }
 
     fileInput.addEventListener('change', function () {
         const file = this.files && this.files[0];
-        if (!file || !file.type.startsWith('image/')) return;
+        showClientError('');
+        if (!file) {
+            restoreOriginalPreview();
+            return;
+        }
+
+        const ext = (file.name.split('.').pop() || '').toLowerCase();
+        const mime = (file.type || '').toLowerCase();
+        if (!ALLOWED_EXTS.includes(ext) || (mime && !ALLOWED_MIMES.includes(mime))) {
+            this.value = '';
+            restoreOriginalPreview();
+            showClientError('Only JPG, JPEG, and PNG image files are allowed.');
+            return;
+        }
+        if (file.size > MAX_BYTES) {
+            this.value = '';
+            restoreOriginalPreview();
+            showClientError('Selected image exceeds the 2 MB maximum file size.');
+            return;
+        }
+
+        if (removeCheckbox) removeCheckbox.checked = false;
+
         const reader = new FileReader();
         reader.onload = function (ev) {
             previewBox.innerHTML = '';
             const img = document.createElement('img');
+            img.id = 'avatarPreviewImg';
             img.src = ev.target.result;
-            img.alt = 'Selected profile photo preview';
+            img.alt = 'New profile picture preview';
             img.style.width = '100%';
             img.style.height = '100%';
             img.style.objectFit = 'cover';
             previewBox.appendChild(img);
         };
         reader.readAsDataURL(file);
+
+        const sizeLabel = file.size >= 1024 * 1024
+            ? (file.size / (1024 * 1024)).toFixed(2) + ' MB'
+            : Math.max(1, Math.round(file.size / 1024)) + ' KB';
+        if (badgeEl) badgeEl.textContent = 'New Image Preview';
+        if (metaEl) metaEl.textContent = file.name + ' · ' + sizeLabel;
+        if (clearBtn) clearBtn.classList.remove('d-none');
     });
+
+    if (clearBtn) {
+        clearBtn.addEventListener('click', function () {
+            fileInput.value = '';
+            showClientError('');
+            restoreOriginalPreview();
+        });
+    }
 });
 </script>
 {% endblock %}

@@ -7,6 +7,7 @@ import tempfile
 from decimal import Decimal
 from unittest.mock import patch
 from PIL import Image
+from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, Client, override_settings
 from django.urls import reverse
@@ -913,10 +914,14 @@ class StudentProfileAndDashboardTests(TestCase):
         )
 
     @staticmethod
-    def _make_test_png():
+    def _make_test_image(filename='avatar.png', image_format='PNG', content_type='image/png'):
         buffer = BytesIO()
-        Image.new('RGB', (16, 16), color=(46, 103, 255)).save(buffer, format='PNG')
-        return SimpleUploadedFile('avatar.png', buffer.getvalue(), content_type='image/png')
+        Image.new('RGB', (16, 16), color=(46, 103, 255)).save(buffer, format=image_format)
+        return SimpleUploadedFile(filename, buffer.getvalue(), content_type=content_type)
+
+    @classmethod
+    def _make_test_png(cls):
+        return cls._make_test_image('avatar.png', 'PNG', 'image/png')
 
     def test_profile_and_dashboard_require_authenticated_student(self):
         for url in (self.profile_url, self.edit_profile_url, self.dashboard_url, self.my_courses_url, self.orders_url):
@@ -956,6 +961,16 @@ class StudentProfileAndDashboardTests(TestCase):
         self.client.force_login(self.student_user)
         with tempfile.TemporaryDirectory() as media_dir:
             with override_settings(MEDIA_ROOT=media_dir):
+                # Edit page renders live JavaScript preview elements & initial state
+                edit_get = self.client.get(self.edit_profile_url)
+                self.assertEqual(edit_get.status_code, 200)
+                self.assertContains(edit_get, 'id="avatarPreviewBox"')
+                self.assertContains(edit_get, 'id="avatarPreviewBadge"')
+                self.assertContains(edit_get, 'id="avatarClientError"')
+                self.assertContains(edit_get, 'id="clearPhotoSelectionBtn"')
+                self.assertContains(edit_get, 'new FileReader()')
+                self.assertContains(edit_get, '2 * 1024 * 1024')
+
                 res = self.client.post(
                     self.edit_profile_url,
                     {
@@ -971,7 +986,7 @@ class StudentProfileAndDashboardTests(TestCase):
                         'pincode': '700016',
                         'education': 'M.Tech AI',
                         'bio': 'Building scalable APIs and ML pipelines.',
-                        'profile_photo': self._make_test_png(),
+                        'profile_photo': self._make_test_image('../../weird_avatar.png', 'PNG', 'image/png'),
                     },
                     follow=True,
                 )
@@ -990,9 +1005,49 @@ class StudentProfileAndDashboardTests(TestCase):
                 self.assertEqual(self.student.state, 'West Bengal')
                 self.assertEqual(self.student.pincode, '700016')
                 self.assertEqual(self.student.education, 'M.Tech AI')
-                self.assertTrue(bool(self.student.profile_photo.name))
+                self.assertTrue(self.student.profile_photo.name.startswith('students/avatars/'))
+                self.assertTrue(self.student.profile_photo.name.endswith('.png'))
+                first_photo_name = self.student.profile_photo.name
+                first_photo_path = self.student.profile_photo.path
+                self.assertTrue(self.student.profile_photo.storage.exists(first_photo_name))
+                self.assertContains(res, self.student.profile_photo.url)
 
-                # Removing existing photo works cleanly
+                # Edit page displays the existing profile picture before replacement
+                edit_existing = self.client.get(self.edit_profile_url)
+                self.assertEqual(edit_existing.status_code, 200)
+                self.assertContains(edit_existing, 'Current Profile Picture')
+                self.assertContains(edit_existing, self.student.profile_photo.url)
+
+                # Replace existing PNG with a valid JPEG picture
+                replace_res = self.client.post(
+                    self.edit_profile_url,
+                    {
+                        'first_name': 'Aarav',
+                        'last_name': 'Sharma',
+                        'email': 'aarav.sharma@student.com',
+                        'roll_number': 'STU-PROF-99',
+                        'phone': '9810009999',
+                        'date_of_birth': '2001-11-20',
+                        'address': '44 Park Street',
+                        'city': 'Kolkata',
+                        'state': 'West Bengal',
+                        'pincode': '700016',
+                        'education': 'M.Tech AI',
+                        'bio': 'Replaced avatar.',
+                        'profile_photo': self._make_test_image('portrait.jpeg', 'JPEG', 'image/jpeg'),
+                    },
+                    follow=True,
+                )
+                self.assertRedirects(replace_res, self.profile_url)
+                self.student.refresh_from_db()
+                self.assertTrue(self.student.profile_photo.name.endswith('.jpeg'))
+                self.assertNotEqual(self.student.profile_photo.name, first_photo_name)
+                self.assertTrue(self.student.profile_photo.storage.exists(self.student.profile_photo.name))
+                self.assertFalse(self.student.profile_photo.storage.exists(first_photo_name))
+                self.assertContains(replace_res, self.student.profile_photo.url)
+                replaced_photo_name = self.student.profile_photo.name
+
+                # Removing existing photo works cleanly and removes file from storage
                 remove_res = self.client.post(
                     self.edit_profile_url,
                     {
@@ -1013,8 +1068,10 @@ class StudentProfileAndDashboardTests(TestCase):
                     follow=True,
                 )
                 self.assertRedirects(remove_res, self.profile_url)
+                storage = self.student.profile_photo.storage
                 self.student.refresh_from_db()
                 self.assertFalse(bool(self.student.profile_photo))
+                self.assertFalse(storage.exists(replaced_photo_name))
 
     def test_student_profile_validation_rejects_invalid_and_duplicate_inputs(self):
         self.client.force_login(self.student_user)
@@ -1057,29 +1114,60 @@ class StudentProfileAndDashboardTests(TestCase):
         self.assertEqual(res_dup_roll.status_code, 200)
         self.assertContains(res_dup_roll, "already assigned to another student")
 
-        # 4. Non-image upload rejected
+        # 4. Disallowed formats (EXE, WEBP, GIF, and spoofed WEBP-as-PNG) rejected on server side
         bad_file = SimpleUploadedFile('malware.exe', b'MZ_not_an_image', content_type='application/octet-stream')
         res_bad_img = self.client.post(self.edit_profile_url, {**base_payload, 'profile_photo': bad_file})
         self.assertEqual(res_bad_img.status_code, 200)
-        self.assertContains(res_bad_img, "Please correct the errors in your profile form.")
+        self.assertContains(res_bad_img, "Only JPG, JPEG, and PNG image files are allowed.")
 
-        # 5. Oversized (> 5 MB) image upload rejected
+        webp_file = self._make_test_image('avatar.webp', 'WEBP', 'image/webp')
+        res_webp = self.client.post(self.edit_profile_url, {**base_payload, 'profile_photo': webp_file})
+        self.assertEqual(res_webp.status_code, 200)
+        self.assertContains(res_webp, "Only JPG, JPEG, and PNG image files are allowed.")
+
+        spoofed_png = self._make_test_image('fake.png', 'GIF', 'image/png')
+        res_spoofed = self.client.post(self.edit_profile_url, {**base_payload, 'profile_photo': spoofed_png})
+        self.assertEqual(res_spoofed.status_code, 200)
+        self.assertContains(res_spoofed, "Only JPG, JPEG, and PNG image files are allowed.")
+
+        # 5. Oversized (> 2 MB) image upload rejected
         png_bytes = self._make_test_png().read()
         oversized_file = SimpleUploadedFile(
             'huge.png',
-            png_bytes + (b'\x00' * (5 * 1024 * 1024 + 64)),
+            png_bytes + (b'\x00' * (2 * 1024 * 1024 + 64)),
             content_type='image/png',
         )
         res_huge_img = self.client.post(self.edit_profile_url, {**base_payload, 'profile_photo': oversized_file})
         self.assertEqual(res_huge_img.status_code, 200)
-        self.assertContains(res_huge_img, "cannot exceed 5 MB")
+        self.assertContains(res_huge_img, "cannot exceed 2 MB")
+
+        # Valid JPG also passes cleanly within 2 MB limit
+        with tempfile.TemporaryDirectory() as media_dir:
+            with override_settings(MEDIA_ROOT=media_dir):
+                res_jpg = self.client.post(
+                    self.edit_profile_url,
+                    {**base_payload, 'profile_photo': self._make_test_image('valid.jpg', 'JPEG', 'image/jpeg')},
+                    follow=True,
+                )
+                self.assertRedirects(res_jpg, self.profile_url)
+                self.student.refresh_from_db()
+                self.assertTrue(self.student.profile_photo.name.endswith('.jpg'))
+                self.student.profile_photo.delete(save=True)
 
         # 6. Missing required fields rejected
         res_empty = self.client.post(self.edit_profile_url, {**base_payload, 'first_name': ''})
         self.assertEqual(res_empty.status_code, 200)
         self.assertContains(res_empty, "First name is required.")
 
+        # 7. Model-level validators enforce 2 MB and JPG/JPEG/PNG directly
+        self.student.profile_photo = SimpleUploadedFile('bad.gif', b'GIF89a', content_type='image/gif')
+        with self.assertRaises(ValidationError):
+            self.student.full_clean()
+        self.student.profile_photo = oversized_file
+        with self.assertRaises(ValidationError):
+            self.student.full_clean()
         self.student.refresh_from_db()
+
         self.assertEqual(self.student.date_of_birth, date(2002, 5, 14))
         self.assertEqual(self.student.roll_number, 'STU-PROF-01')
 
