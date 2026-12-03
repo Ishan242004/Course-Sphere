@@ -1,12 +1,15 @@
 import tempfile
+from datetime import timedelta
 from decimal import Decimal
+from django.contrib import admin as django_admin
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 from Admin.models import Admin
 from Instructor.models import Course, CourseContent, Instructor
-from Student.models import Enrollment, Order, Student
+from Student.models import Cart, Enrollment, Order, OrderItem, Student
 
 
 class AdminAuthTests(TestCase):
@@ -1268,6 +1271,398 @@ class AdminUserActivationTests(TestCase):
         self.assertContains(super_edit, "Critical superuser accounts cannot be deactivated.")
         self.super_user.refresh_from_db()
         self.assertTrue(self.super_user.is_active)
+
+
+class DjangoAdminDataManagementTests(TestCase):
+    def setUp(self):
+        self.admin_client = Client()
+        self.superuser = User.objects.create_superuser(
+            username='django_superadmin',
+            email='super@coursesphere.com',
+            password='SuperPassword123',
+        )
+        self.admin_client.force_login(self.superuser)
+
+        # Staff/Portal Admin profile
+        self.admin_account = User.objects.create_user(
+            username='clara_admin',
+            email='clara@coursesphere.com',
+            password='AdminPassword123',
+            first_name='Clara',
+            last_name='Admin',
+            is_active=True,
+        )
+        self.admin_profile = Admin.objects.create(user=self.admin_account, phone='9800000001')
+
+        # Instructors (one active, one inactive)
+        self.inst_alpha_user = User.objects.create_user(
+            username='alice_inst',
+            email='alice@coursesphere.com',
+            password='InstPassword123',
+            first_name='Alice',
+            last_name='Vance',
+            is_active=True,
+        )
+        self.inst_alpha = Instructor.objects.create(
+            user=self.inst_alpha_user,
+            phone='9800001111',
+            specialization='Web Development',
+        )
+
+        self.inst_beta_user = User.objects.create_user(
+            username='bob_inst',
+            email='bob@coursesphere.com',
+            password='InstPassword123',
+            first_name='Bob',
+            last_name='Stone',
+            is_active=False,
+        )
+        self.inst_beta = Instructor.objects.create(
+            user=self.inst_beta_user,
+            phone='9800002222',
+            specialization='Data Science',
+        )
+
+        # Students (one active, one inactive)
+        self.stu_alpha_user = User.objects.create_user(
+            username='nina_stu',
+            email='nina@student.com',
+            password='StudentPassword123',
+            first_name='Nina',
+            last_name='Kapoor',
+            is_active=True,
+        )
+        self.stu_alpha = Student.objects.create(
+            user=self.stu_alpha_user,
+            phone='9700001111',
+            roll_number='CS-2026-01',
+        )
+
+        self.stu_beta_user = User.objects.create_user(
+            username='omar_stu',
+            email='omar@student.com',
+            password='StudentPassword123',
+            first_name='Omar',
+            last_name='Patel',
+            is_active=False,
+        )
+        self.stu_beta = Student.objects.create(
+            user=self.stu_beta_user,
+            phone='9700002222',
+            roll_number='CS-2026-02',
+        )
+
+        # Unassigned user for role filter coverage
+        self.unassigned_user = User.objects.create_user(
+            username='unassigned_user',
+            email='plain@user.com',
+            password='UserPassword123',
+            first_name='Plain',
+            last_name='User',
+        )
+
+        # Courses
+        self.course_web = Course.objects.create(
+            course_title='Django Fullstack Mastery',
+            category='Web Development',
+            price=Decimal('1499.00'),
+            description='Comprehensive Django web development curriculum.',
+            duration='8 Weeks',
+            status='Published',
+            instructor=self.inst_alpha,
+        )
+        self.course_ds = Course.objects.create(
+            course_title='Applied Machine Learning',
+            category='Data Science',
+            price=Decimal('2999.00'),
+            description='Hands-on supervised and unsupervised machine learning.',
+            duration='10 Weeks',
+            status='Draft',
+            instructor=self.inst_beta,
+        )
+        self.course_web_extra = Course.objects.create(
+            course_title='Django REST APIs',
+            category='Web Development',
+            price=Decimal('999.00'),
+            description='Building production REST services with Django.',
+            duration='4 Weeks',
+            status='Published',
+            instructor=self.inst_alpha,
+        )
+
+        # Adjust timestamps for deterministic ordering/date filter checks
+        now = timezone.now()
+        older = now - timedelta(days=10)
+        Student.objects.filter(pk=self.stu_beta.pk).update(created_at=older)
+        Instructor.objects.filter(pk=self.inst_beta.pk).update(created_at=older)
+        Course.objects.filter(pk=self.course_ds.pk).update(created_date=older)
+        User.objects.filter(pk=self.stu_beta_user.pk).update(date_joined=older)
+
+        # Course Content
+        self.content = CourseContent.objects.create(
+            course=self.course_web,
+            title='Django ORM Cheatsheet',
+            description='Quick guide to QuerySets.',
+            video_url='https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+        )
+
+        # Orders (Payments)
+        self.order_paid = Order.objects.create(
+            student=self.stu_alpha,
+            subtotal=Decimal('2498.00'),
+            total_amount=Decimal('2498.00'),
+            payment_method='RAZORPAY',
+            razorpay_payment_id='pay_alpha_1001',
+            status='PAID',
+        )
+        OrderItem.objects.create(
+            order=self.order_paid,
+            course=self.course_web,
+            course_title='Django Fullstack Mastery',
+            price=Decimal('1499.00'),
+        )
+        OrderItem.objects.create(
+            order=self.order_paid,
+            course=self.course_web_extra,
+            course_title='Django REST APIs',
+            price=Decimal('999.00'),
+        )
+
+        self.order_pending = Order.objects.create(
+            student=self.stu_beta,
+            subtotal=Decimal('2999.00'),
+            total_amount=Decimal('2999.00'),
+            payment_method='UPI',
+            status='PENDING',
+        )
+        OrderItem.objects.create(
+            order=self.order_pending,
+            course=self.course_ds,
+            course_title='Applied Machine Learning',
+            price=Decimal('2999.00'),
+        )
+        Order.objects.filter(pk=self.order_pending.pk).update(created_at=older)
+
+        # Enrollments
+        self.enr_active = Enrollment.objects.create(
+            student=self.stu_alpha,
+            course=self.course_web,
+            order=self.order_paid,
+            status='Active',
+            payment_reference='PAY-REF-9001',
+            enrolled_at=now,
+        )
+        self.enr_pending = Enrollment.objects.create(
+            student=self.stu_beta,
+            course=self.course_ds,
+            order=self.order_pending,
+            status='Pending',
+            payment_reference='PAY-REF-9002',
+            enrolled_at=older,
+        )
+
+        # Cart item
+        self.cart_item = Cart.objects.create(student=self.stu_alpha, course=self.course_ds)
+
+    def _changelist(self, url_name, params=None):
+        response = self.admin_client.get(reverse(url_name), params or {})
+        self.assertEqual(response.status_code, 200)
+        return list(response.context['cl'].result_list), response
+
+    def test_models_registered_and_configured_without_duplicates(self):
+        expected_models = [User, Admin, Instructor, Student, Course, CourseContent, Enrollment, Order, Cart]
+        for model in expected_models:
+            self.assertIn(model, django_admin.site._registry)
+            model_admin = django_admin.site._registry[model]
+            self.assertTrue(model_admin.search_fields, f"{model.__name__} missing search_fields")
+            self.assertTrue(model_admin.list_filter, f"{model.__name__} missing list_filter")
+            self.assertTrue(model_admin.ordering, f"{model.__name__} missing ordering")
+
+    def test_django_admin_search_across_models(self):
+        # User search by email and name
+        results, _ = self._changelist('admin:auth_user_changelist', {'q': 'nina@student.com'})
+        self.assertEqual(results, [self.stu_alpha_user])
+
+        results, _ = self._changelist('admin:auth_user_changelist', {'q': 'Vance'})
+        self.assertEqual(results, [self.inst_alpha_user])
+
+        # Student search by name, email, and roll number
+        results, _ = self._changelist('admin:Student_student_changelist', {'q': 'Nina'})
+        self.assertEqual(results, [self.stu_alpha])
+        results, _ = self._changelist('admin:Student_student_changelist', {'q': 'omar@student.com'})
+        self.assertEqual(results, [self.stu_beta])
+        results, _ = self._changelist('admin:Student_student_changelist', {'q': 'CS-2026-01'})
+        self.assertEqual(results, [self.stu_alpha])
+
+        # Instructor search by name, email, and specialization
+        results, _ = self._changelist('admin:Instructor_instructor_changelist', {'q': 'Alice'})
+        self.assertEqual(results, [self.inst_alpha])
+        results, _ = self._changelist('admin:Instructor_instructor_changelist', {'q': 'bob@coursesphere.com'})
+        self.assertEqual(results, [self.inst_beta])
+        results, _ = self._changelist('admin:Instructor_instructor_changelist', {'q': 'Data Science'})
+        self.assertEqual(results, [self.inst_beta])
+
+        # Course search by title, category, and instructor email
+        results, _ = self._changelist('admin:Instructor_course_changelist', {'q': 'Django Fullstack'})
+        self.assertEqual(results, [self.course_web])
+        results, _ = self._changelist('admin:Instructor_course_changelist', {'q': 'Data Science'})
+        self.assertEqual(results, [self.course_ds])
+        results, _ = self._changelist('admin:Instructor_course_changelist', {'q': 'alice@coursesphere.com'})
+        self.assertCountEqual(results, [self.course_web, self.course_web_extra])
+
+        # CourseContent search
+        results, _ = self._changelist('admin:Instructor_coursecontent_changelist', {'q': 'ORM Cheatsheet'})
+        self.assertEqual(results, [self.content])
+
+        # Enrollment search by student email, course title, and payment reference
+        results, _ = self._changelist('admin:Student_enrollment_changelist', {'q': 'nina@student.com'})
+        self.assertEqual(results, [self.enr_active])
+        results, _ = self._changelist('admin:Student_enrollment_changelist', {'q': 'Applied Machine Learning'})
+        self.assertEqual(results, [self.enr_pending])
+        results, _ = self._changelist('admin:Student_enrollment_changelist', {'q': 'PAY-REF-9001'})
+        self.assertEqual(results, [self.enr_active])
+
+        # Order (Payment) search by order_id, email, and course title across multi-item order (no duplicates)
+        results, _ = self._changelist('admin:Student_order_changelist', {'q': self.order_pending.order_id})
+        self.assertEqual(results, [self.order_pending])
+        results, _ = self._changelist('admin:Student_order_changelist', {'q': 'nina@student.com'})
+        self.assertEqual(results, [self.order_paid])
+        results, _ = self._changelist('admin:Student_order_changelist', {'q': 'Django'})
+        self.assertEqual(results, [self.order_paid])
+
+    def test_django_admin_filters_across_models(self):
+        recent_cutoff = (timezone.now() - timedelta(days=2)).strftime('%Y-%m-%d')
+
+        # User status, role, and registration date filters
+        results, _ = self._changelist('admin:auth_user_changelist', {'is_active__exact': '0'})
+        self.assertCountEqual(results, [self.inst_beta_user, self.stu_beta_user])
+
+        results, _ = self._changelist('admin:auth_user_changelist', {'role': 'student'})
+        self.assertCountEqual(results, [self.stu_alpha_user, self.stu_beta_user])
+
+        results, _ = self._changelist('admin:auth_user_changelist', {'role': 'instructor'})
+        self.assertCountEqual(results, [self.inst_alpha_user, self.inst_beta_user])
+
+        results, _ = self._changelist('admin:auth_user_changelist', {'role': 'admin'})
+        self.assertCountEqual(results, [self.admin_account, self.superuser])
+
+        results, _ = self._changelist('admin:auth_user_changelist', {'role': 'unassigned'})
+        self.assertEqual(results, [self.unassigned_user])
+
+        results, _ = self._changelist('admin:auth_user_changelist', {'date_joined__gte': recent_cutoff})
+        self.assertNotIn(self.stu_beta_user, results)
+        self.assertIn(self.stu_alpha_user, results)
+
+        # Student filters
+        results, _ = self._changelist('admin:Student_student_changelist', {'user__is_active__exact': '1'})
+        self.assertEqual(results, [self.stu_alpha])
+        results, _ = self._changelist('admin:Student_student_changelist', {'created_at__gte': recent_cutoff})
+        self.assertEqual(results, [self.stu_alpha])
+
+        # Instructor filters
+        results, _ = self._changelist('admin:Instructor_instructor_changelist', {'user__is_active__exact': '0'})
+        self.assertEqual(results, [self.inst_beta])
+        results, _ = self._changelist('admin:Instructor_instructor_changelist', {'specialization': 'Web Development'})
+        self.assertEqual(results, [self.inst_alpha])
+
+        # Course filters
+        results, _ = self._changelist('admin:Instructor_course_changelist', {'category': 'Data Science'})
+        self.assertEqual(results, [self.course_ds])
+        results, _ = self._changelist('admin:Instructor_course_changelist', {'status__exact': 'Published'})
+        self.assertCountEqual(results, [self.course_web, self.course_web_extra])
+        results, _ = self._changelist('admin:Instructor_course_changelist', {'instructor__user__is_active__exact': '0'})
+        self.assertEqual(results, [self.course_ds])
+        results, _ = self._changelist('admin:Instructor_course_changelist', {'created_date__gte': recent_cutoff})
+        self.assertCountEqual(results, [self.course_web, self.course_web_extra])
+
+        # Enrollment filters
+        results, _ = self._changelist('admin:Student_enrollment_changelist', {'status__exact': 'Active'})
+        self.assertEqual(results, [self.enr_active])
+        results, _ = self._changelist('admin:Student_enrollment_changelist', {'course__category': 'Data Science'})
+        self.assertEqual(results, [self.enr_pending])
+        results, _ = self._changelist('admin:Student_enrollment_changelist', {'enrolled_at__gte': recent_cutoff})
+        self.assertEqual(results, [self.enr_active])
+
+        # Order (Payment) filters
+        results, _ = self._changelist('admin:Student_order_changelist', {'status__exact': 'PAID'})
+        self.assertEqual(results, [self.order_paid])
+        results, _ = self._changelist('admin:Student_order_changelist', {'payment_method__exact': 'UPI'})
+        self.assertEqual(results, [self.order_pending])
+        results, _ = self._changelist('admin:Student_order_changelist', {'category': 'Web Development'})
+        self.assertEqual(results, [self.order_paid])
+        results, _ = self._changelist('admin:Student_order_changelist', {'student__user__is_active__exact': '0'})
+        self.assertEqual(results, [self.order_pending])
+
+    def _sort_param(self, model, field_name, descending=False):
+        col_index = list(django_admin.site._registry[model].list_display).index(field_name) + 1
+        return f"-{col_index}" if descending else str(col_index)
+
+    def test_django_admin_sorting_and_ordering(self):
+        # Default Student ordering: newest first (-created_at)
+        results, _ = self._changelist('admin:Student_student_changelist')
+        self.assertEqual(results, [self.stu_alpha, self.stu_beta])
+
+        # Student sorted by full_name ascending and descending
+        results, _ = self._changelist(
+            'admin:Student_student_changelist',
+            {'o': self._sort_param(Student, 'full_name')},
+        )
+        self.assertEqual(results, [self.stu_alpha, self.stu_beta])  # Nina before Omar
+        results, _ = self._changelist(
+            'admin:Student_student_changelist',
+            {'o': self._sort_param(Student, 'full_name', descending=True)},
+        )
+        self.assertEqual(results, [self.stu_beta, self.stu_alpha])  # Omar before Nina
+
+        # Instructor sorted by annotated courses_count ascending and descending
+        results, _ = self._changelist(
+            'admin:Instructor_instructor_changelist',
+            {'o': self._sort_param(Instructor, 'courses_count')},
+        )
+        self.assertEqual(results, [self.inst_beta, self.inst_alpha])  # 1 course before 2 courses
+        results, _ = self._changelist(
+            'admin:Instructor_instructor_changelist',
+            {'o': self._sort_param(Instructor, 'courses_count', descending=True)},
+        )
+        self.assertEqual(results, [self.inst_alpha, self.inst_beta])
+
+        # Course sorted by price ascending and descending
+        results, _ = self._changelist(
+            'admin:Instructor_course_changelist',
+            {'o': self._sort_param(Course, 'price')},
+        )
+        self.assertEqual(results, [self.course_web_extra, self.course_web, self.course_ds])
+        results, _ = self._changelist(
+            'admin:Instructor_course_changelist',
+            {'o': self._sort_param(Course, 'price', descending=True)},
+        )
+        self.assertEqual(results, [self.course_ds, self.course_web, self.course_web_extra])
+
+        # Enrollment default ordering (-enrolled_at) and ascending
+        results, _ = self._changelist('admin:Student_enrollment_changelist')
+        self.assertEqual(results, [self.enr_active, self.enr_pending])
+        results, _ = self._changelist(
+            'admin:Student_enrollment_changelist',
+            {'o': self._sort_param(Enrollment, 'enrolled_at')},
+        )
+        self.assertEqual(results, [self.enr_pending, self.enr_active])
+
+        # Order sorted by total_amount ascending and descending
+        results, _ = self._changelist(
+            'admin:Student_order_changelist',
+            {'o': self._sort_param(Order, 'total_amount')},
+        )
+        self.assertEqual(results, [self.order_paid, self.order_pending])  # 2498 before 2999
+        results, _ = self._changelist(
+            'admin:Student_order_changelist',
+            {'o': self._sort_param(Order, 'total_amount', descending=True)},
+        )
+        self.assertEqual(results, [self.order_pending, self.order_paid])
+
+        # Cart search and category filter sanity check
+        results, _ = self._changelist('admin:Student_cart_changelist', {'q': 'nina@student.com', 'course__category': 'Data Science'})
+        self.assertEqual(results, [self.cart_item])
+
 
 
 
