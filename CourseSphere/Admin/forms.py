@@ -4,6 +4,7 @@ from django.contrib.auth import authenticate
 from django.contrib.auth.models import User
 from django.db import transaction
 from django.utils import timezone
+from CourseSphere.auth_utils import authenticate_portal_user
 from Instructor.forms import BaseCourseWithMaterialsForm, InstructorCourseContentForm
 from Instructor.models import Course, CourseContent, Instructor
 from Student.models import Enrollment, Order, OrderItem, Student
@@ -40,6 +41,9 @@ class AdminLoginForm(forms.Form):
                     user = authenticate(username=user_obj.username, password=password)
                 except (User.DoesNotExist, User.MultipleObjectsReturned):
                     user = None
+            user, deactivated_msg = authenticate_portal_user(username_or_email, password)
+            if deactivated_msg:
+                raise forms.ValidationError(deactivated_msg)
 
             if user is None:
                 raise forms.ValidationError("Invalid admin username/email or password.")
@@ -126,8 +130,9 @@ class _BaseAdminAccountForm(forms.Form):
         widget=forms.CheckboxInput(attrs={'class': 'form-check-input'})
     )
 
-    def __init__(self, *args, user_instance=None, **kwargs):
+    def __init__(self, *args, user_instance=None, actor_user=None, **kwargs):
         self.user_instance = user_instance
+        self.actor_user = actor_user
         super().__init__(*args, **kwargs)
         if user_instance is None:
             self.fields['password'].required = True
@@ -172,6 +177,12 @@ class _BaseAdminAccountForm(forms.Form):
                 self.add_error('password', f"Password must be at least {self.password_min_length} characters long.")
             if password != confirm_password:
                 self.add_error('confirm_password', "Passwords do not match.")
+
+        if self.user_instance is not None and not cleaned_data.get('is_active'):
+            if self.actor_user is not None and self.user_instance == self.actor_user:
+                self.add_error('is_active', "You cannot deactivate your own active account.")
+            elif self.user_instance.is_superuser:
+                self.add_error('is_active', "Critical superuser accounts cannot be deactivated.")
 
         return cleaned_data
 

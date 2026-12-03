@@ -1,6 +1,7 @@
 from django import forms
 from django.contrib.auth.models import User
 from django.contrib.auth import authenticate
+from CourseSphere.auth_utils import authenticate_portal_user
 from .models import Student
 
 
@@ -247,6 +248,9 @@ class StudentLoginForm(forms.Form):
                     user = authenticate(username=user_obj.username, password=password)
                 except (User.DoesNotExist, User.MultipleObjectsReturned):
                     user = None
+            user, deactivated_msg = authenticate_portal_user(username_or_email, password)
+            if deactivated_msg:
+                raise forms.ValidationError(deactivated_msg)
 
             if user is None:
                 raise forms.ValidationError("Invalid username/email or password.")

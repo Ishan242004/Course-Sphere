@@ -48,7 +48,11 @@
             <div class="mb-3">
                 {% for message in messages %}
                 <div class="alert alert-{{ message.tags|default:'info' }} glass-alert py-2 px-3 small mb-2 d-flex align-items-center gap-2">
+                    {% if message.tags == 'danger' or message.tags == 'error' %}
+                    <i class="bi bi-exclamation-octagon-fill text-danger"></i>
+                    {% else %}
                     <i class="bi bi-info-circle-fill text-primary"></i>
+                    {% endif %}
                     <div class="fw-medium">{{ message }}</div>
                 </div>
                 {% endfor %}

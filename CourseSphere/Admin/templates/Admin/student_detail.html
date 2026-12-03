@@ -37,6 +37,30 @@
                 <i class="bi bi-arrow-left"></i> All Students
             </a>
             <a href="{% url 'admin_portal:edit_student' student.id %}" class="glass-btn-primary py-2 px-4">
+            {% if student.user.is_active %}
+                {% if student.user != request.user and not student.user.is_superuser %}
+                <button type="button" class="glass-pill-btn py-2 px-3"
+                    data-bs-toggle="modal" data-bs-target="#adminDeactivateModal"
+                    data-toggle-url="{% url 'admin_portal:toggle_student_status' student.id %}"
+                    data-user-name="{{ student.user.get_full_name|default:student.user.username }}"
+                    data-user-username="{{ student.user.username }}"
+                    data-user-role="Student"
+                    data-next-url="{{ request.get_full_path }}"
+                    style="color: #f59e0b !important; border-color: rgba(245, 158, 11, 0.4) !important;">
+                    <i class="bi bi-person-slash"></i> Deactivate
+                </button>
+                {% endif %}
+            {% else %}
+            <form method="POST" action="{% url 'admin_portal:toggle_student_status' student.id %}" class="d-inline">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="activate">
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <button type="submit" class="glass-btn-primary py-2 px-3" style="background: linear-gradient(135deg, #10b981 0%, #059669 100%);">
+                    <i class="bi bi-person-check-fill"></i> Activate
+                </button>
+            </form>
+            {% endif %}
+            <a href="{% url 'admin_portal:edit_student' student.id %}?next={{ request.get_full_path|urlencode }}" class="glass-btn-primary py-2 px-4">
                 <i class="bi bi-pencil-square"></i> Edit Student
             </a>
             <button type="button"

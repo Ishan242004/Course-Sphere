@@ -87,8 +87,65 @@ document.addEventListener('DOMContentLoaded', function () {
             document.getElementById('adminDeleteWarning').innerHTML = '<i class="bi bi-info-circle me-1"></i> ' + warning;
         });
     }
+
+    const deactivateModal = document.getElementById('adminDeactivateModal');
+    if (deactivateModal) {
+        deactivateModal.addEventListener('show.bs.modal', function (event) {
+            const btn = event.relatedTarget;
+            if (!btn) return;
+            const url = btn.getAttribute('data-toggle-url') || '';
+            const name = btn.getAttribute('data-user-name') || 'this user';
+            const username = btn.getAttribute('data-user-username') || '';
+            const role = btn.getAttribute('data-user-role') || 'User';
+            const nextUrl = btn.getAttribute('data-next-url') || '';
+
+            document.getElementById('adminDeactivateForm').action = url;
+            document.getElementById('adminDeactivateNext').value = nextUrl;
+            document.getElementById('adminDeactivateName').textContent = name;
+            document.getElementById('adminDeactivateRole').textContent = role;
+            document.getElementById('adminDeactivateUsername').textContent = username ? ('@' + username) : '';
+        });
+    }
 });
 </script>
+
+<!-- Shared Admin Deactivate Confirmation Modal -->
+<div class="modal fade" id="adminDeactivateModal" tabindex="-1" aria-labelledby="adminDeactivateModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content glass-card p-0 overflow-hidden" style="border: 1px solid rgba(245, 158, 11, 0.45);">
+            <div class="modal-header" style="border-bottom: 1px solid var(--cs-border-light); padding: 1.25rem 1.5rem;">
+                <h5 class="modal-title fw-bold d-flex align-items-center gap-2" id="adminDeactivateModalLabel" style="color: var(--cs-text-title);">
+                    <i class="bi bi-person-dash-fill text-warning"></i> Confirm Account Deactivation
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="adminDeactivateForm" method="POST" action="">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="deactivate">
+                <input type="hidden" name="next" id="adminDeactivateNext" value="">
+                <div class="modal-body p-4" style="color: var(--cs-text-body);">
+                    <p class="mb-2">
+                        Deactivate <span id="adminDeactivateRole" class="fw-semibold"></span>
+                        <strong id="adminDeactivateName" style="color: var(--cs-text-title);"></strong>
+                        <code id="adminDeactivateUsername" class="small ms-1"></code>?
+                    </p>
+                    <p class="small text-warning mb-2">
+                        <i class="bi bi-shield-lock me-1"></i> This user will be blocked from signing in and any active session will be ended until reactivated.
+                    </p>
+                    <p class="small mb-0" style="color: var(--cs-text-muted);">
+                        <i class="bi bi-database-check me-1 text-success"></i> Profile details, authored courses, enrollments, and payment receipts are safely preserved.
+                    </p>
+                </div>
+                <div class="modal-footer" style="border-top: 1px solid var(--cs-border-light); padding: 1rem 1.5rem;">
+                    <button type="button" class="glass-pill-btn px-4 py-2" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-warning px-4 py-2 d-inline-flex align-items-center gap-2" style="border-radius: 10px; font-weight: 600;">
+                        <i class="bi bi-person-slash"></i> Confirm Deactivate
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 {% include 'includes/content_action_modals.html' %}
 {% block admin_extra_js %}{% endblock %}
 {% endblock %}

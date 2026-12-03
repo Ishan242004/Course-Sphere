@@ -970,6 +970,307 @@ class AdminMultiInstructorCourseSafetyTests(TestCase):
         self.assertEqual(stu_detail.status_code, 200)
 
 
+class AdminUserActivationTests(TestCase):
+    """Tests for Admin Student/Instructor activation/deactivation, safeguards, login blocks, and data preservation."""
+
+    def setUp(self):
+        self.admin_client = Client()
+        self.user_client = Client()
+
+        self.admin_user = User.objects.create_user(
+            username='status_admin',
+            email='status_admin@coursesphere.com',
+            first_name='Admin',
+            last_name='Manager',
+            password='AdminPassword123',
+        )
+        Admin.objects.create(user=self.admin_user, phone='9900001001')
+
+        self.super_user = User.objects.create_superuser(
+            username='root_superadmin',
+            email='root@coursesphere.com',
+            first_name='Root',
+            last_name='Super',
+            password='SuperPassword123',
+        )
+        self.super_instructor = Instructor.objects.create(
+            user=self.super_user,
+            phone='9900001002',
+            specialization='Platform Governance',
+        )
+
+        self.stu_user = User.objects.create_user(
+            username='active_stu',
+            email='active_stu@example.com',
+            first_name='Riya',
+            last_name='Menon',
+            password='Password123',
+        )
+        self.student = Student.objects.create(
+            user=self.stu_user,
+            phone='9876541111',
+            roll_number='STU-ACT-1',
+        )
+
+        self.inst_user = User.objects.create_user(
+            username='active_inst',
+            email='active_inst@example.com',
+            first_name='Siddharth',
+            last_name='Kulkarni',
+            password='Password123',
+        )
+        self.instructor = Instructor.objects.create(
+            user=self.inst_user,
+            phone='9876542222',
+            specialization='Backend Systems',
+        )
+
+        self.course = Course.objects.create(
+            course_title='Distributed Backend Architecture',
+            category='Backend',
+            price=Decimal('399.00'),
+            status='Published',
+            description='Scalable queues, caching, and fault-tolerant systems.',
+            instructor=self.instructor,
+        )
+
+    def test_only_authorized_admins_can_toggle_user_status(self):
+        stu_toggle_url = reverse('admin_portal:toggle_student_status', args=[self.student.id])
+        inst_toggle_url = reverse('admin_portal:toggle_instructor_status', args=[self.instructor.id])
+
+        # Guest blocked
+        self.assertRedirects(self.user_client.post(stu_toggle_url), f"{reverse('admin_portal:admin_login')}?next={stu_toggle_url}")
+
+        # Student & Instructor blocked
+        for uname in ('active_stu', 'active_inst'):
+            for url in (stu_toggle_url, inst_toggle_url):
+                self.user_client.login(username=uname, password='Password123')
+                res = self.user_client.post(url, {'action': 'deactivate'}, follow=True)
+                self.assertRedirects(res, reverse('admin_portal:admin_login'))
+                self.assertContains(res, "Access denied. Administrator privileges required.")
+                self.user_client.logout()
+
+        self.stu_user.refresh_from_db()
+        self.inst_user.refresh_from_db()
+        self.assertTrue(self.stu_user.is_active)
+        self.assertTrue(self.inst_user.is_active)
+
+    def test_student_deactivate_blocks_login_preserves_records_and_reactivate_restores_access(self):
+        from Student.models import Cart, OrderItem
+
+        order = Order.objects.create(
+            student=self.student,
+            subtotal=Decimal('399.00'),
+            total_amount=Decimal('399.00'),
+            status='PAID',
+            payment_method='RAZORPAY',
+            razorpay_payment_id='pay_KEEP_001',
+        )
+        order_item = OrderItem.objects.create(
+            order=order,
+            course=self.course,
+            course_title=self.course.course_title,
+            price=Decimal('399.00'),
+        )
+        enrollment = Enrollment.objects.create(
+            student=self.student,
+            course=self.course,
+            order=order,
+            status='Active',
+            payment_reference='pay_KEEP_001',
+        )
+        cart_course = Course.objects.create(
+            course_title='Extra Prep Course',
+            category='Testing',
+            price=Decimal('99.00'),
+            description='Preserved cart item during account deactivation.',
+            instructor=self.instructor,
+        )
+        cart_item = Cart.objects.create(student=self.student, course=cart_course)
+
+        # Active student signs in initially
+        self.user_client.login(username='active_stu', password='Password123')
+        self.assertEqual(self.user_client.get(reverse('student:student_dashboard')).status_code, 200)
+
+        # Admin views listing with Active badge and Deactivate confirmation button
+        self.admin_client.login(username='status_admin', password='AdminPassword123')
+        stu_list_url = reverse('admin_portal:student_list')
+        list_res = self.admin_client.get(stu_list_url)
+        self.assertContains(list_res, 'Active')
+        self.assertContains(list_res, 'id="adminDeactivateModal"')
+        self.assertContains(list_res, reverse('admin_portal:toggle_student_status', args=[self.student.id]))
+
+        # Admin deactivates student
+        deact_res = self.admin_client.post(
+            reverse('admin_portal:toggle_student_status', args=[self.student.id]),
+            {'action': 'deactivate', 'next': stu_list_url},
+            follow=True,
+        )
+        self.assertRedirects(deact_res, stu_list_url)
+        self.assertContains(deact_res, "has been deactivated and can no longer log in.")
+        self.assertContains(deact_res, 'Inactive')
+        self.assertContains(deact_res, 'Activate')
+
+        self.stu_user.refresh_from_db()
+        self.assertFalse(self.stu_user.is_active)
+
+        # Existing active student session is immediately invalidated upon deactivation
+        stale_res = self.user_client.get(reverse('student:student_dashboard'), follow=True)
+        self.assertRedirects(
+            stale_res,
+            f"{reverse('student:student_login')}?next={reverse('student:student_dashboard')}",
+        )
+        self.assertFalse(stale_res.context['user'].is_authenticated)
+
+        # Inactive student cannot log in with username or email (even with valid password)
+        for identifier in ('active_stu', 'active_stu@example.com'):
+            login_res = self.user_client.post(
+                reverse('student:student_login'),
+                {'username': identifier, 'password': 'Password123'},
+            )
+            self.assertEqual(login_res.status_code, 200)
+            self.assertContains(login_res, "This account has been deactivated.")
+
+        # Profile, Enrollment, Order, OrderItem, and Cart remain preserved
+        self.assertTrue(Student.objects.filter(id=self.student.id).exists())
+        self.assertTrue(Enrollment.objects.filter(id=enrollment.id, status='Active').exists())
+        self.assertTrue(Order.objects.filter(id=order.id, status='PAID').exists())
+        self.assertTrue(OrderItem.objects.filter(id=order_item.id).exists())
+        self.assertTrue(Cart.objects.filter(id=cart_item.id).exists())
+
+        # Filter inactive students works cleanly
+        inactive_filter_res = self.admin_client.get(stu_list_url, {'status': 'inactive'})
+        self.assertContains(inactive_filter_res, 'Riya Menon')
+
+        # Admin reactivates student -> student can sign in cleanly again
+        react_res = self.admin_client.post(
+            reverse('admin_portal:toggle_student_status', args=[self.student.id]),
+            {'action': 'activate', 'next': stu_list_url},
+            follow=True,
+        )
+        self.assertRedirects(react_res, stu_list_url)
+        self.assertContains(react_res, "has been activated and can now log in.")
+        self.stu_user.refresh_from_db()
+        self.assertTrue(self.stu_user.is_active)
+
+        relogin_res = self.user_client.post(
+            reverse('student:student_login'),
+            {'username': 'active_stu@example.com', 'password': 'Password123'},
+            follow=True,
+        )
+        self.assertRedirects(relogin_res, reverse('home'))
+        self.assertEqual(self.user_client.get(reverse('student:student_dashboard')).status_code, 200)
+
+    def test_instructor_deactivate_blocks_login_preserves_courses_and_reactivate_restores_access(self):
+        self.admin_client.login(username='status_admin', password='AdminPassword123')
+        inst_list_url = reverse('admin_portal:instructor_list')
+
+        # Deactivate instructor
+        deact_res = self.admin_client.post(
+            reverse('admin_portal:toggle_instructor_status', args=[self.instructor.id]),
+            {'action': 'deactivate', 'next': inst_list_url},
+            follow=True,
+        )
+        self.assertRedirects(deact_res, inst_list_url)
+        self.assertContains(deact_res, "has been deactivated and can no longer log in.")
+        self.inst_user.refresh_from_db()
+        self.assertFalse(self.inst_user.is_active)
+
+        # Inactive instructor cannot sign in with username or email
+        for identifier in ('active_inst', 'active_inst@example.com'):
+            login_res = self.user_client.post(
+                reverse('instructor:instructor_login'),
+                {'username': identifier, 'password': 'Password123'},
+            )
+            self.assertEqual(login_res.status_code, 200)
+            self.assertContains(login_res, "This account has been deactivated.")
+
+        # Instructor profile and authored courses remain preserved
+        self.assertTrue(Instructor.objects.filter(id=self.instructor.id).exists())
+        self.assertTrue(Course.objects.filter(id=self.course.id, instructor=self.instructor).exists())
+
+        # Inactive status filter in instructor_list works
+        filter_res = self.admin_client.get(inst_list_url, {'status': 'inactive'})
+        self.assertContains(filter_res, 'Siddharth Kulkarni')
+
+        # Reactivate instructor -> login & dashboard succeed
+        react_res = self.admin_client.post(
+            reverse('admin_portal:toggle_instructor_status', args=[self.instructor.id]),
+            {'action': 'activate', 'next': inst_list_url},
+            follow=True,
+        )
+        self.assertRedirects(react_res, inst_list_url)
+        self.assertContains(react_res, "has been activated and can now log in.")
+        self.inst_user.refresh_from_db()
+        self.assertTrue(self.inst_user.is_active)
+
+        ok_login = self.user_client.post(
+            reverse('instructor:instructor_login'),
+            {'username': 'active_inst', 'password': 'Password123'},
+            follow=True,
+        )
+        self.assertRedirects(ok_login, reverse('home'))
+        self.assertEqual(self.user_client.get(reverse('instructor:instructor_dashboard')).status_code, 200)
+
+    def test_prevents_self_deactivation_and_critical_superuser_deactivation(self):
+        # Link a student profile to the active admin user too to verify self-deactivation protection directly
+        self_student = Student.objects.create(user=self.admin_user, phone='9900001009', roll_number='STU-SELF')
+        self.admin_client.login(username='status_admin', password='AdminPassword123')
+
+        # 1. Cannot deactivate own account via quick toggle endpoint or edit form
+        self_toggle = self.admin_client.post(
+            reverse('admin_portal:toggle_student_status', args=[self_student.id]),
+            {'action': 'deactivate'},
+            follow=True,
+        )
+        self.assertContains(self_toggle, "You cannot deactivate your own active administrator account.")
+        self.admin_user.refresh_from_db()
+        self.assertTrue(self.admin_user.is_active)
+
+        self_edit = self.admin_client.post(
+            reverse('admin_portal:edit_student', args=[self_student.id]),
+            {
+                'first_name': 'Admin',
+                'last_name': 'Manager',
+                'username': 'status_admin',
+                'email': 'status_admin@coursesphere.com',
+                'roll_number': 'STU-SELF',
+                'phone': '9900001009',
+            },
+        )
+        self.assertEqual(self_edit.status_code, 200)
+        self.assertContains(self_edit, "You cannot deactivate your own active account.")
+        self.admin_user.refresh_from_db()
+        self.assertTrue(self.admin_user.is_active)
+
+        # 2. Cannot deactivate critical superuser via toggle endpoint or edit form
+        super_toggle = self.admin_client.post(
+            reverse('admin_portal:toggle_instructor_status', args=[self.super_instructor.id]),
+            {'action': 'deactivate'},
+            follow=True,
+        )
+        self.assertContains(super_toggle, "Critical superuser accounts cannot be deactivated.")
+        self.super_user.refresh_from_db()
+        self.assertTrue(self.super_user.is_active)
+
+        super_edit = self.admin_client.post(
+            reverse('admin_portal:edit_instructor', args=[self.super_instructor.id]),
+            {
+                'first_name': 'Root',
+                'last_name': 'Super',
+                'username': 'root_superadmin',
+                'email': 'root@coursesphere.com',
+                'specialization': 'Platform Governance',
+                'phone': '9900001002',
+            },
+        )
+        self.assertEqual(super_edit.status_code, 200)
+        self.assertContains(super_edit, "Critical superuser accounts cannot be deactivated.")
+        self.super_user.refresh_from_db()
+        self.assertTrue(self.super_user.is_active)
+
+
+
 
 
 

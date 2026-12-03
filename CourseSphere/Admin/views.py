@@ -496,18 +496,72 @@ def student_detail(request, student_id):
     })
 
 
+def _toggle_user_active_status(
+    request,
+    *,
+    target_user,
+    role_label: str,
+    display_name: str,
+    fallback_url: str,
+):
+    """Safely activate or deactivate a Student/Instructor User account while preserving all records."""
+    next_url = get_safe_redirect_url(request, allowed_prefix='/admin-portal/')
+    redirect_target = next_url or fallback_url
+
+    if request.method != 'POST':
+        messages.warning(request, "Please use the Activate or Deactivate button to change account status.")
+        return redirect(redirect_target)
+
+    action = (request.POST.get('action') or '').strip().lower()
+    if action == 'activate':
+        target_state = True
+    elif action == 'deactivate':
+        target_state = False
+    else:
+        target_state = not target_user.is_active
+
+    if not target_state:
+        if target_user == request.user:
+            messages.error(request, "You cannot deactivate your own active administrator account.")
+            return redirect(redirect_target)
+        if target_user.is_superuser:
+            messages.error(request, "Critical superuser accounts cannot be deactivated.")
+            return redirect(redirect_target)
+
+    if target_user.is_active == target_state:
+        state_word = "active" if target_state else "inactive"
+        messages.info(request, f"{role_label} '{display_name}' (@{target_user.username}) is already {state_word}.")
+        return redirect(redirect_target)
+
+    target_user.is_active = target_state
+    target_user.save(update_fields=['is_active'])
+
+    if target_state:
+        messages.success(
+            request,
+            f"{role_label} '{display_name}' (@{target_user.username}) has been activated and can now log in.",
+        )
+    else:
+        messages.success(
+            request,
+            f"{role_label} '{display_name}' (@{target_user.username}) has been deactivated and can no longer log in. All profiles and records remain preserved.",
+        )
+    return redirect(redirect_target)
+
+
 @admin_required
 def edit_student(request, student_id):
     student = get_object_or_404(Student.objects.select_related('user'), id=student_id)
+    next_url = get_safe_redirect_url(request, allowed_prefix='/admin-portal/')
     if request.method == 'POST':
-        form = AdminStudentForm(request.POST, student_instance=student)
+        form = AdminStudentForm(request.POST, student_instance=student, actor_user=request.user)
         if form.is_valid():
             student = form.save()
             messages.success(request, f"Student '{student.user.username}' has been updated!")
-            return redirect('admin_portal:student_list')
+            return redirect(next_url or reverse('admin_portal:student_list'))
         messages.error(request, "Please correct the errors below.")
     else:
-        form = AdminStudentForm(student_instance=student)
+        form = AdminStudentForm(student_instance=student, actor_user=request.user)
 
     return render(request, 'Admin/entity_form.html', {
         'entity_type': 'student',
@@ -517,9 +571,22 @@ def edit_student(request, student_id):
         'action_title': f"Edit Student: {student.user.get_full_name() or student.user.username}",
         'subtitle': 'Update student identity, roll number, contact details, or password.',
         'button_text': 'Save Student Changes',
-        'back_url': reverse('admin_portal:student_list'),
+        'back_url': next_url or reverse('admin_portal:student_list'),
         'back_label': 'All Students',
+        'next_url': next_url,
     })
+
+
+@admin_required
+def toggle_student_status(request, student_id):
+    student = get_object_or_404(Student.objects.select_related('user'), id=student_id)
+    return _toggle_user_active_status(
+        request,
+        target_user=student.user,
+        role_label="Student",
+        display_name=student.user.get_full_name() or student.user.username,
+        fallback_url=reverse('admin_portal:student_list'),
+    )
 
 
 @admin_required
@@ -548,6 +615,7 @@ def instructor_list(request):
     )
     search_query = request.GET.get('q', '').strip()
     selected_specialization = request.GET.get('specialization', '').strip()
+    status_filter = request.GET.get('status', '').strip().lower()
 
     if search_query:
         instructors = _apply_directory_search(
@@ -558,6 +626,10 @@ def instructor_list(request):
         )
     if selected_specialization:
         instructors = instructors.filter(specialization__iexact=selected_specialization)
+    if status_filter == 'active':
+        instructors = instructors.filter(user__is_active=True)
+    elif status_filter == 'inactive':
+        instructors = instructors.filter(user__is_active=False)
 
     specializations = (
         Instructor.objects.exclude(specialization__isnull=True)
@@ -579,6 +651,7 @@ def instructor_list(request):
         'is_paginated': page_obj.has_other_pages(),
         'specializations': specializations,
         'selected_specialization': selected_specialization,
+        'status_filter': status_filter,
         'search_query': search_query,
         'total_instructors': total_instructors,
         'all_instructors_count': all_instructors_count,
@@ -627,15 +700,16 @@ def instructor_detail(request, instructor_id):
 @admin_required
 def edit_instructor(request, instructor_id):
     instructor = get_object_or_404(Instructor.objects.select_related('user'), id=instructor_id)
+    next_url = get_safe_redirect_url(request, allowed_prefix='/admin-portal/')
     if request.method == 'POST':
-        form = AdminInstructorForm(request.POST, instructor_instance=instructor)
+        form = AdminInstructorForm(request.POST, instructor_instance=instructor, actor_user=request.user)
         if form.is_valid():
             instructor = form.save()
             messages.success(request, f"Instructor '{instructor.user.username}' has been updated!")
-            return redirect('admin_portal:instructor_list')
+            return redirect(next_url or reverse('admin_portal:instructor_list'))
         messages.error(request, "Please correct the errors below.")
     else:
-        form = AdminInstructorForm(instructor_instance=instructor)
+        form = AdminInstructorForm(instructor_instance=instructor, actor_user=request.user)
 
     return render(request, 'Admin/entity_form.html', {
         'entity_type': 'instructor',
@@ -645,9 +719,22 @@ def edit_instructor(request, instructor_id):
         'action_title': f"Edit Instructor: {instructor.user.get_full_name() or instructor.user.username}",
         'subtitle': 'Update instructor credentials, specialization, bio, or password.',
         'button_text': 'Save Instructor Changes',
-        'back_url': reverse('admin_portal:instructor_list'),
+        'back_url': next_url or reverse('admin_portal:instructor_list'),
         'back_label': 'All Instructors',
+        'next_url': next_url,
     })
+
+
+@admin_required
+def toggle_instructor_status(request, instructor_id):
+    instructor = get_object_or_404(Instructor.objects.select_related('user'), id=instructor_id)
+    return _toggle_user_active_status(
+        request,
+        target_user=instructor.user,
+        role_label="Instructor",
+        display_name=instructor.user.get_full_name() or instructor.user.username,
+        fallback_url=reverse('admin_portal:instructor_list'),
+    )
 
 
 @admin_required

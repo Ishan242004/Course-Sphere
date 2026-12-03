@@ -37,6 +37,7 @@
 <div class="cs-panel p-4 p-md-5 mb-4">
     <form method="POST" novalidate>
         {% csrf_token %}
+        {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
 
         {% if form.non_field_errors %}
         <div class="alert alert-danger glass-alert d-flex align-items-center gap-2 mb-4">
@@ -99,6 +100,7 @@
                         {{ form.is_active }}
                         <span class="fw-semibold small" style="color: var(--cs-text-title);">Active Account (can sign in to portal)</span>
                     </label>
+                    {% if form.is_active.errors %}<div class="text-danger small mt-1">{{ form.is_active.errors.0 }}</div>{% endif %}
                 </div>
             </div>
         </div>

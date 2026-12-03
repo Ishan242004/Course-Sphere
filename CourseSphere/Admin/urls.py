@@ -22,12 +22,14 @@ urlpatterns = [
     path('students/add/', views.add_student, name='add_student'),
     path('students/<int:student_id>/', views.student_detail, name='student_detail'),
     path('students/<int:student_id>/edit/', views.edit_student, name='edit_student'),
+    path('students/<int:student_id>/toggle-status/', views.toggle_student_status, name='toggle_student_status'),
     path('students/<int:student_id>/delete/', views.delete_student, name='delete_student'),
     # Instructor CRUD
     path('instructors/', views.instructor_list, name='instructor_list'),
     path('instructors/add/', views.add_instructor, name='add_instructor'),
     path('instructors/<int:instructor_id>/', views.instructor_detail, name='instructor_detail'),
     path('instructors/<int:instructor_id>/edit/', views.edit_instructor, name='edit_instructor'),
+    path('instructors/<int:instructor_id>/toggle-status/', views.toggle_instructor_status, name='toggle_instructor_status'),
     path('instructors/<int:instructor_id>/delete/', views.delete_instructor, name='delete_instructor'),
     # Payment Receipt CRUD
     path('receipts/', views.receipt_list, name='receipt_list'),
