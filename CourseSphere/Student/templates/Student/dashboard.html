@@ -1,254 +1,366 @@
-{% extends 'base.html' %}
+{% extends 'Student/student_base.html' %}
 {% load static %}
 
 {% block title %}Student Dashboard — CourseSphere{% endblock %}
 
-{% block navbar %}{% endblock %}
-
-{% block content %}
-<div class="py-4 pb-5">
-    <div class="container">
-        <!-- Top Breadcrumb & Quick Actions Bar -->
-        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
-            <nav aria-label="breadcrumb">
-                <ol class="breadcrumb mb-0">
-                    <li class="breadcrumb-item"><a href="{% url 'home' %}"><i class="bi bi-house-door me-1"></i>Home</a></li>
-                    <li class="breadcrumb-item active" aria-current="page">Student Dashboard</li>
-                </ol>
-            </nav>
-            <div class="d-flex flex-wrap align-items-center gap-2">
-                <a href="{% url 'student:cart' %}" class="glass-pill-btn py-2 px-3 position-relative" style="font-size: 0.88rem;">
-                    <i class="bi bi-cart3"></i> Cart
-                    {% if cart_count > 0 %}
-                    <span class="badge rounded-pill ms-1" style="background: var(--cs-primary); color: #fff; font-size: 0.7rem; font-family: var(--font-mono);">{{ cart_count }}</span>
-                    {% endif %}
-                </a>
-                <a href="{% url 'student:course_list' %}" class="glass-btn-primary py-2 px-3" style="font-size: 0.88rem;">
-                    <i class="bi bi-compass"></i> Explore Courses
-                </a>
-                <button id="themeToggleBtn" type="button" class="theme-toggle-btn" aria-label="Toggle theme" title="Toggle Theme">
-                    <i class="bi bi-moon-stars-fill" id="themeToggleIcon"></i>
-                </button>
+{% block student_content %}
+<!-- Student Welcome & Identity Banner -->
+<div class="cs-panel p-0 overflow-hidden mb-4">
+    <div class="p-4 text-white" style="background: var(--cs-gradient-navy);">
+        <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-4">
+            <div class="d-flex align-items-start align-items-sm-center gap-3">
+                {% if student.profile_photo %}
+                <img src="{{ student.profile_photo.url }}"
+                     alt="{{ student.user.get_full_name|default:student.user.username }}"
+                     style="width: 66px; height: 66px; border-radius: 16px; object-fit: cover; flex-shrink: 0; border: 2px solid rgba(0, 205, 204, 0.45);">
+                {% else %}
+                <div style="width: 66px; height: 66px; border-radius: 16px; background: var(--cs-gradient-sphere); display: flex; align-items: center; justify-content: center; color: #FFFFFF; font-size: 1.75rem; font-weight: 800; flex-shrink: 0;">
+                    {{ student.user.first_name|default:student.user.username|slice:":1"|upper }}
+                </div>
+                {% endif %}
+                <div>
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                        <span class="badge rounded-pill"
+                            style="background: rgba(0, 205, 204, 0.2); color: #00eeba; border: 1px solid rgba(0, 205, 204, 0.35); font-size: 0.72rem; letter-spacing: 0.04em; font-family: var(--font-mono);">
+                            <i class="bi bi-mortarboard-fill me-1"></i> STUDENT PORTAL
+                        </span>
+                        {% if student.student_id %}
+                        <span class="badge rounded-pill"
+                            style="background: rgba(46, 103, 255, 0.28); color: #ffffff; border: 1px solid rgba(46, 103, 255, 0.45); font-size: 0.72rem; font-family: var(--font-mono);">
+                            ID: {{ student.student_id }}
+                        </span>
+                        {% endif %}
+                        {% if student.education %}
+                        <span class="badge rounded-pill"
+                            style="background: rgba(255, 255, 255, 0.14); color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.24); font-size: 0.72rem;">
+                            {{ student.education }}
+                        </span>
+                        {% endif %}
+                    </div>
+                    <h1 class="fw-extrabold text-white mb-1" style="font-size: 1.65rem;">
+                        Welcome back, {{ student.user.get_full_name|default:student.user.username }}!
+                    </h1>
+                    <div class="d-flex flex-wrap gap-3 small" style="color: rgba(255, 255, 255, 0.8);">
+                        <span><i class="bi bi-at me-1 text-info"></i>{{ student.user.username }}</span>
+                        <span><i class="bi bi-envelope me-1 text-info"></i>{{ student.user.email }}</span>
+                        {% if student.phone %}
+                        <span><i class="bi bi-telephone me-1 text-info"></i>{{ student.phone }}</span>
+                        {% endif %}
+                        <span><i class="bi bi-calendar3 me-1 text-info"></i>Joined {{ student.created_at|date:"M Y" }}</span>
+                    </div>
+                </div>
             </div>
-        </div>
 
-        <!-- 2-Column Cockpit: Left Profile Rail + Right Bento Workspace -->
-        <div class="row g-4 align-items-start">
-            <!-- Left Vertical Profile & Account Rail -->
-            <aside class="col-xl-4 col-lg-5">
-                <div class="cs-panel p-0 overflow-hidden sticky-top" style="top: 24px;">
-                    <div class="p-4 text-white" style="background: var(--cs-gradient-navy);">
-                        <div class="d-flex align-items-center gap-3 mb-3">
-                            <div style="width: 58px; height: 58px; border-radius: 16px; background: var(--cs-gradient-sphere); display: flex; align-items: center; justify-content: center; color: #FFFFFF; font-size: 1.75rem; flex-shrink: 0;">
-                                <i class="bi bi-person-fill"></i>
-                            </div>
-                            <div>
-                                <div class="badge rounded-pill mb-1" style="background: rgba(0, 205, 204, 0.2); color: #00eeba; border: 1px solid rgba(0, 205, 204, 0.35); font-size: 0.72rem; letter-spacing: 0.04em;">
-                                    <i class="bi bi-mortarboard-fill me-1"></i> Student Portal
-                                </div>
-                                <h4 class="fw-bold text-white mb-0" style="font-size: 1.25rem;">
-                                    Welcome back, {{ student.user.get_full_name|default:student.user.username }}!
-                                </h4>
-                            </div>
-                        </div>
-                        <div class="d-flex flex-column gap-1 small" style="color: rgba(255, 255, 255, 0.78);">
-                            <span><i class="bi bi-card-text me-2 text-info"></i> Roll Number: <strong class="text-white">{{ student.roll_number }}</strong></span>
-                            {% if student.phone %}
-                            <span><i class="bi bi-telephone me-2 text-info"></i> {{ student.phone }}</span>
-                            {% endif %}
-                            <span><i class="bi bi-envelope me-2 text-info"></i> {{ student.user.email }}</span>
-                        </div>
-                    </div>
-
-                    <div class="p-4">
-                        <h6 class="fw-bold mb-3 d-flex align-items-center gap-2" style="color: var(--cs-text-title);">
-                            <i class="bi bi-shield-check" style="color: #10B981;"></i> Student Account
-                        </h6>
-                        <div class="d-flex flex-column gap-2 small mb-4" style="color: var(--cs-text-body);">
-                            <div class="d-flex justify-content-between py-2" style="border-bottom: 1px solid var(--cs-border-light);">
-                                <span style="color: var(--cs-text-muted);">Username</span>
-                                <span class="fw-semibold" style="color: var(--cs-text-title);">{{ student.user.username }}</span>
-                            </div>
-                            <div class="d-flex justify-content-between py-2" style="border-bottom: 1px solid var(--cs-border-light);">
-                                <span style="color: var(--cs-text-muted);">Account Status</span>
-                                <span class="badge bg-success bg-opacity-10 text-success">Verified Active</span>
-                            </div>
-                            <div class="d-flex justify-content-between py-2">
-                                <span style="color: var(--cs-text-muted);">Joined Date</span>
-                                <span class="fw-semibold" style="color: var(--cs-text-title);">{{ student.created_at|date:"M Y" }}</span>
-                            </div>
-                        </div>
-                        <a href="{% url 'student:student_logout' %}" class="glass-pill-btn w-100 justify-content-center text-danger border-danger border-opacity-25">
-                            <i class="bi bi-box-arrow-right me-1"></i> Sign Out
-                        </a>
-                    </div>
-                </div>
-            </aside>
-
-            <!-- Right Bento Command Area -->
-            <div class="col-xl-8 col-lg-7">
-                <!-- 3 Horizontal Metric Strip -->
-                <div class="row g-3 mb-4">
-                    <div class="col-md-4">
-                        <div class="glass-stat-card h-100" style="border-top: 3px solid var(--cs-sphere-cyan);">
-                            <div class="d-flex align-items-center justify-content-between mb-2">
-                                <span class="small fw-bold text-uppercase" style="color: var(--cs-text-muted); font-size: 0.72rem; letter-spacing: 0.06em;">Course Catalog</span>
-                                <i class="bi bi-collection-play-fill fs-5" style="color: var(--cs-sphere-cyan);"></i>
-                            </div>
-                            <div class="fs-3 fw-extrabold mb-1" style="color: var(--cs-text-title);">Unlimited</div>
-                            <span style="color: var(--cs-text-muted); font-size: 0.82rem;">Access to all courses</span>
-                        </div>
-                    </div>
-
-                    <div class="col-md-4">
-                        <div class="glass-stat-card h-100" style="border-top: 3px solid var(--cs-primary);">
-                            <div class="d-flex align-items-center justify-content-between mb-2">
-                                <span class="small fw-bold text-uppercase" style="color: var(--cs-text-muted); font-size: 0.72rem; letter-spacing: 0.06em;">Learning Status</span>
-                                <i class="bi bi-lightning-charge-fill fs-5" style="color: var(--cs-primary);"></i>
-                            </div>
-                            <div class="fs-3 fw-extrabold mb-1" style="color: var(--cs-text-title);">Active</div>
-                            <span style="color: var(--cs-text-muted); font-size: 0.82rem;">Self-paced flexible schedule</span>
-                        </div>
-                    </div>
-
-                    <div class="col-md-4">
-                        <div class="glass-stat-card h-100" style="border-top: 3px solid #10B981;">
-                            <div class="d-flex align-items-center justify-content-between mb-2">
-                                <span class="small fw-bold text-uppercase" style="color: var(--cs-text-muted); font-size: 0.72rem; letter-spacing: 0.06em;">Credentials</span>
-                                <i class="bi bi-patch-check-fill fs-5" style="color: #10B981;"></i>
-                            </div>
-                            <div class="fs-3 fw-extrabold mb-1" style="color: var(--cs-text-title);">Verified</div>
-                            <span style="color: var(--cs-text-muted); font-size: 0.82rem;">Tamper-proof certification</span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Interactive Learning Launcher Panel -->
-                <div class="cs-panel p-4 p-md-5 mb-4">
-                    <h5 class="fw-bold mb-2" style="color: var(--cs-text-title);">
-                        <i class="bi bi-rocket-takeoff-fill me-2" style="color: var(--cs-primary);"></i> Quick Jump into Learning
-                    </h5>
-                    <p style="color: var(--cs-text-muted); line-height: 1.7;" class="mb-4">
-                        Discover new industry-grade domains, master modern programming languages, UI/UX design, or business leadership. You have direct access to our full catalog of curriculums.
-                    </p>
-
-                    <div class="row row-cols-1 row-cols-sm-2 g-3">
-                        <div class="col">
-                            <a href="{% url 'student:course_list' %}?category=Programming" class="glass-inner-card p-3 d-flex align-items-center justify-content-between text-decoration-none">
-                                <div class="d-flex align-items-center gap-3">
-                                    <span class="feature-icon-wrapper" style="width: 40px; height: 40px; font-size: 1.1rem;"><i class="bi bi-code-slash"></i></span>
-                                    <span class="fw-bold" style="color: var(--cs-text-title);">Programming</span>
-                                </div>
-                                <i class="bi bi-arrow-right" style="color: var(--cs-primary);"></i>
-                            </a>
-                        </div>
-                        <div class="col">
-                            <a href="{% url 'student:course_list' %}?category=Design" class="glass-inner-card p-3 d-flex align-items-center justify-content-between text-decoration-none">
-                                <div class="d-flex align-items-center gap-3">
-                                    <span class="feature-icon-wrapper" style="width: 40px; height: 40px; font-size: 1.1rem;"><i class="bi bi-palette"></i></span>
-                                    <span class="fw-bold" style="color: var(--cs-text-title);">Design</span>
-                                </div>
-                                <i class="bi bi-arrow-right" style="color: var(--cs-primary);"></i>
-                            </a>
-                        </div>
-                        <div class="col">
-                            <a href="{% url 'student:course_list' %}?category=Business" class="glass-inner-card p-3 d-flex align-items-center justify-content-between text-decoration-none">
-                                <div class="d-flex align-items-center gap-3">
-                                    <span class="feature-icon-wrapper" style="width: 40px; height: 40px; font-size: 1.1rem;"><i class="bi bi-graph-up-arrow"></i></span>
-                                    <span class="fw-bold" style="color: var(--cs-text-title);">Business</span>
-                                </div>
-                                <i class="bi bi-arrow-right" style="color: var(--cs-primary);"></i>
-                            </a>
-                        </div>
-                        <div class="col">
-                            <a href="{% url 'student:course_list' %}?category=Marketing" class="glass-inner-card p-3 d-flex align-items-center justify-content-between text-decoration-none">
-                                <div class="d-flex align-items-center gap-3">
-                                    <span class="feature-icon-wrapper" style="width: 40px; height: 40px; font-size: 1.1rem;"><i class="bi bi-megaphone"></i></span>
-                                    <span class="fw-bold" style="color: var(--cs-text-title);">Marketing</span>
-                                </div>
-                                <i class="bi bi-arrow-right" style="color: var(--cs-primary);"></i>
-                            </a>
-                        </div>
-                    </div>
-                </div>
-
-                {% if cart_summary.item_count > 0 %}
-                <!-- Pending Cart Summary Alert Card -->
-                <div class="cs-panel p-4 mb-4" style="border-color: var(--cs-primary-border);">
-                    <div class="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3">
-                        <div>
-                            <div class="small fw-bold text-uppercase mb-1" style="color: var(--cs-primary); font-family: var(--font-mono);">
-                                <i class="bi bi-cart3 me-1"></i> Active Cart ({{ cart_summary.item_count }} Course{{ cart_summary.item_count|pluralize }})
-                            </div>
-                            <div class="fw-bold" style="color: var(--cs-text-title);">
-                                Subtotal: ₹{{ cart_summary.subtotal }} · Payable (incl. GST): <span style="color: var(--cs-primary); font-family: var(--font-mono);">₹{{ cart_summary.total_amount }}</span>
-                            </div>
-                        </div>
-                        <a href="{% url 'student:cart' %}" class="glass-btn-primary py-2 px-4 flex-shrink-0">
-                            <i class="bi bi-cart-check"></i> Open Cart & Pay
-                        </a>
-                    </div>
-                </div>
-                {% endif %}
-
-                <!-- My Enrolled Courses & Order History -->
-                <div class="cs-panel p-4 mb-4">
-                    <div class="d-flex align-items-center justify-content-between mb-3">
-                        <h5 class="fw-bold mb-0" style="color: var(--cs-text-title);">
-                            <i class="bi bi-mortarboard-fill me-2" style="color: #10B981;"></i> My Enrolled Courses ({{ enrollments.count }})
-                        </h5>
-                        <a href="{% url 'student:course_list' %}" class="small fw-semibold" style="color: var(--cs-primary);">Browse Catalog →</a>
-                    </div>
-                    {% if enrollments %}
-                    <div class="row row-cols-1 row-cols-md-2 g-3">
-                        {% for enrollment in enrollments %}
-                        <div class="col">
-                            <div class="glass-inner-card p-3 h-100 d-flex flex-column justify-content-between">
-                                <div>
-                                    <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
-                                        <span class="badge" style="background: rgba(16, 185, 129, 0.12); color: #10B981; font-size: 0.72rem;">{{ enrollment.course.category }}</span>
-                                        <span class="badge bg-success bg-opacity-10 text-success" style="font-size: 0.68rem;">{{ enrollment.status }}</span>
-                                    </div>
-                                    <h6 class="fw-bold mb-1" style="color: var(--cs-text-title);">{{ enrollment.course.course_title }}</h6>
-                                </div>
-                                <div class="d-flex justify-content-between align-items-center pt-2 mt-2" style="border-top: 1px solid var(--cs-border-light);">
-                                    <span class="small" style="color: var(--cs-text-muted);">{{ enrollment.enrolled_at|date:"M d, Y" }}</span>
-                                    <a href="{% url 'student:course_detail' enrollment.course.id %}" class="small fw-bold" style="color: var(--cs-primary);">Open Course →</a>
-                                </div>
-                            </div>
-                        </div>
-                        {% endfor %}
-                    </div>
-                    {% else %}
-                    <p class="small mb-0" style="color: var(--cs-text-muted);">
-                        You haven't enrolled in any courses yet. Add courses to your cart to enroll!
-                    </p>
-                    {% endif %}
-                </div>
-
-                {% if orders %}
-                <div class="cs-panel p-4">
-                    <h5 class="fw-bold mb-3" style="color: var(--cs-text-title);">
-                        <i class="bi bi-receipt-cutoff me-2" style="color: var(--cs-primary);"></i> Recent Orders & Receipts
-                    </h5>
-                    <div class="d-flex flex-column gap-2">
-                        {% for order in orders %}
-                        <div class="glass-inner-card p-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
-                            <div>
-                                <span class="fw-bold" style="color: var(--cs-text-title); font-family: var(--font-mono);">{{ order.order_id }}</span>
-                                <span class="small ms-2" style="color: var(--cs-text-muted);">{{ order.created_at|date:"M d, Y" }} · {{ order.items.count }} item{{ order.items.count|pluralize }}</span>
-                            </div>
-                            <div class="d-flex align-items-center gap-3">
-                                <span class="fw-bold" style="color: #10B981; font-family: var(--font-mono);">₹{{ order.total_amount }}</span>
-                                <a href="{% url 'student:order_detail' order.order_id %}" class="glass-pill-btn py-1 px-3 small">View Receipt</a>
-                            </div>
-                        </div>
-                        {% endfor %}
-                    </div>
-                </div>
-                {% endif %}
+            <div class="d-flex flex-wrap gap-2">
+                <a href="{% url 'student:student_profile' %}" class="btn btn-outline-light py-2 px-3"
+                    style="border-radius: 10px; font-weight: 600;">
+                    <i class="bi bi-person-badge me-1"></i> View Profile
+                </a>
+                <a href="{% url 'student:student_profile_edit' %}" class="btn btn-outline-info py-2 px-3"
+                    style="border-radius: 10px; font-weight: 600;">
+                    <i class="bi bi-pencil-square me-1"></i> Edit Profile
+                </a>
+                <a href="{% url 'student:course_list' %}" class="glass-btn-primary py-2 px-4">
+                    <i class="bi bi-compass me-1"></i> Explore Courses
+                </a>
             </div>
         </div>
     </div>
 </div>
+
+<!-- 4-Card Real Database KPI Metric Strip -->
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-xl-3">
+        <a href="{% url 'student:my_courses' %}" class="text-decoration-none d-block h-100">
+            <div class="glass-stat-card h-100" style="border-top: 3px solid var(--cs-primary);">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <span class="small fw-bold text-uppercase" style="color: var(--cs-text-muted); font-size: 0.72rem; letter-spacing: 0.06em; font-family: var(--font-mono);">Enrolled Courses</span>
+                    <i class="bi bi-mortarboard-fill fs-5" style="color: var(--cs-primary);"></i>
+                </div>
+                <div class="display-6 fw-extrabold mb-1" style="color: var(--cs-text-title);">{{ stats.enrolled_courses }}</div>
+                <span class="small" style="color: var(--cs-text-muted);">
+                    Active course subscription{{ stats.enrolled_courses|pluralize }}
+                </span>
+            </div>
+        </a>
+    </div>
+
+    <div class="col-sm-6 col-xl-3">
+        <a href="{% url 'student:my_courses' %}" class="text-decoration-none d-block h-100">
+            <div class="glass-stat-card h-100" style="border-top: 3px solid var(--cs-sphere-cyan);">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <span class="small fw-bold text-uppercase" style="color: var(--cs-text-muted); font-size: 0.72rem; letter-spacing: 0.06em; font-family: var(--font-mono);">Learning Materials</span>
+                    <i class="bi bi-collection-play-fill fs-5" style="color: var(--cs-sphere-cyan);"></i>
+                </div>
+                <div class="display-6 fw-extrabold mb-1" style="color: var(--cs-text-title);">{{ stats.total_materials }}</div>
+                <span class="small" style="color: var(--cs-text-muted);">
+                    Unlocked notes &amp; video lessons
+                </span>
+            </div>
+        </a>
+    </div>
+
+    <div class="col-sm-6 col-xl-3">
+        <a href="{% url 'student:order_history' %}" class="text-decoration-none d-block h-100">
+            <div class="glass-stat-card h-100" style="border-top: 3px solid #10B981;">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <span class="small fw-bold text-uppercase" style="color: var(--cs-text-muted); font-size: 0.72rem; letter-spacing: 0.06em; font-family: var(--font-mono);">Orders &amp; Spend</span>
+                    <i class="bi bi-receipt-cutoff fs-5" style="color: #10B981;"></i>
+                </div>
+                <div class="display-6 fw-extrabold mb-1" style="color: #10B981; font-family: var(--font-mono);">₹{{ stats.total_spent|floatformat:2 }}</div>
+                <span class="small" style="color: var(--cs-text-muted);">
+                    {{ stats.paid_orders }} paid receipt{{ stats.paid_orders|pluralize }}
+                </span>
+            </div>
+        </a>
+    </div>
+
+    <div class="col-sm-6 col-xl-3">
+        <a href="{% url 'student:student_profile_edit' %}" class="text-decoration-none d-block h-100">
+            <div class="glass-stat-card h-100" style="border-top: 3px solid #F59E0B;">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <span class="small fw-bold text-uppercase" style="color: var(--cs-text-muted); font-size: 0.72rem; letter-spacing: 0.06em; font-family: var(--font-mono);">Profile Complete</span>
+                    <i class="bi bi-person-check-fill fs-5" style="color: #F59E0B;"></i>
+                </div>
+                <div class="display-6 fw-extrabold mb-1" style="color: var(--cs-text-title); font-family: var(--font-mono);">{{ profile_completion.percent }}%</div>
+                <span class="small" style="color: var(--cs-text-muted);">
+                    {{ profile_completion.completed }} of {{ profile_completion.total }} fields added
+                </span>
+            </div>
+        </a>
+    </div>
+</div>
+
+{% if profile_completion.percent < 100 %}
+<!-- Gentle Profile Completion Prompt -->
+<div class="cs-panel p-4 mb-4" style="border-color: rgba(245, 158, 11, 0.35);">
+    <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
+        <div class="flex-grow-1">
+            <div class="d-flex align-items-center gap-2 mb-1">
+                <span class="badge bg-warning bg-opacity-10 text-warning fw-bold" style="font-family: var(--font-mono);">
+                    <i class="bi bi-stars me-1"></i> {{ profile_completion.percent }}% Complete
+                </span>
+                <span class="fw-bold" style="color: var(--cs-text-title);">Complete your student profile</span>
+            </div>
+            <div class="small mb-2" style="color: var(--cs-text-muted);">
+                Add remaining details ({{ profile_completion.missing|join:", " }}) for personalized records and verified certificates.
+            </div>
+            <div class="progress" style="height: 7px; max-width: 420px; background: var(--cs-bg-card-subtle); border-radius: 999px;">
+                <div class="progress-bar" role="progressbar"
+                     style="width: {{ profile_completion.percent }}%; background: var(--cs-gradient-sphere); border-radius: 999px;"
+                     aria-valuenow="{{ profile_completion.percent }}" aria-valuemin="0" aria-valuemax="100"></div>
+            </div>
+        </div>
+        <a href="{% url 'student:student_profile_edit' %}" class="glass-btn-primary py-2 px-4 flex-shrink-0">
+            <i class="bi bi-pencil-square me-1"></i> Complete Profile
+        </a>
+    </div>
+</div>
+{% endif %}
+
+{% if cart_summary.item_count > 0 %}
+<!-- Active Cart Summary Banner -->
+<div class="cs-panel p-4 mb-4" style="border-color: var(--cs-primary-border);">
+    <div class="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3">
+        <div>
+            <div class="small fw-bold text-uppercase mb-1" style="color: var(--cs-primary); font-family: var(--font-mono);">
+                <i class="bi bi-cart3 me-1"></i> Active Cart ({{ cart_summary.item_count }} Course{{ cart_summary.item_count|pluralize }})
+            </div>
+            <div class="fw-bold" style="color: var(--cs-text-title);">
+                Subtotal: ₹{{ cart_summary.subtotal }} · Payable (incl. GST): <span style="color: var(--cs-primary); font-family: var(--font-mono);">₹{{ cart_summary.total_amount }}</span>
+            </div>
+        </div>
+        <a href="{% url 'student:cart' %}" class="glass-btn-primary py-2 px-4 flex-shrink-0">
+            <i class="bi bi-cart-check"></i> Open Cart &amp; Pay
+        </a>
+    </div>
+</div>
+{% endif %}
+
+<!-- My Enrolled Courses -->
+<div class="cs-panel p-4 mb-4">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 pb-2" style="border-bottom: 1px solid var(--cs-border-light);">
+        <div>
+            <h5 class="fw-bold mb-0" style="color: var(--cs-text-title);">
+                <i class="bi bi-mortarboard-fill me-2" style="color: #10B981;"></i> My Enrolled Courses ({{ enrollments.count }})
+            </h5>
+            <span class="small" style="color: var(--cs-text-muted);">Continue watching lessons and downloading PDF study notes</span>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            {% if enrollments %}
+            <a href="{% url 'student:my_courses' %}" class="glass-pill-btn py-1 px-3 small">View All My Courses →</a>
+            {% endif %}
+            <a href="{% url 'student:course_list' %}" class="glass-pill-btn py-1 px-3 small">Browse Catalog →</a>
+        </div>
+    </div>
+
+    {% if enrollments %}
+    <div class="row row-cols-1 row-cols-md-2 g-3">
+        {% for enrollment in enrollments %}
+        <div class="col">
+            <div class="glass-inner-card p-3 h-100 d-flex flex-column justify-content-between">
+                <div>
+                    <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                        <span class="badge" style="background: rgba(16, 185, 129, 0.12); color: #10B981; font-size: 0.72rem;">{{ enrollment.course.category }}</span>
+                        <span class="badge bg-success bg-opacity-10 text-success" style="font-size: 0.68rem;">{{ enrollment.status }}</span>
+                    </div>
+                    <h6 class="fw-bold mb-1" style="color: var(--cs-text-title);">{{ enrollment.course.course_title }}</h6>
+                    <div class="small d-flex flex-wrap gap-3 mb-2" style="color: var(--cs-text-muted);">
+                        {% if enrollment.course.instructor %}
+                        <span><i class="bi bi-person-video3 me-1"></i>{{ enrollment.course.instructor.user.get_full_name|default:enrollment.course.instructor.user.username }}</span>
+                        {% endif %}
+                        <span><i class="bi bi-journal-text me-1"></i>{{ enrollment.contents_count }} material{{ enrollment.contents_count|pluralize }}</span>
+                    </div>
+                </div>
+                <div class="d-flex justify-content-between align-items-center pt-2 mt-2" style="border-top: 1px solid var(--cs-border-light);">
+                    <span class="small" style="color: var(--cs-text-muted);">{{ enrollment.enrolled_at|date:"M d, Y" }}</span>
+                    <a href="{% url 'student:course_detail' enrollment.course.id %}" class="small fw-bold" style="color: var(--cs-primary);">Open Course →</a>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="text-center py-4">
+        <p class="small mb-3" style="color: var(--cs-text-muted);">
+            You haven't enrolled in any courses yet. Explore the catalog and add courses to your cart to start learning!
+        </p>
+        <a href="{% url 'student:course_list' %}" class="glass-btn-primary py-2 px-4">
+            <i class="bi bi-compass me-1"></i> Browse Available Courses
+        </a>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Profile Snapshot / Category Distribution & Recent Orders -->
+<div class="row g-4 mb-4">
+    <div class="col-lg-6">
+        <div class="cs-panel p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3 pb-2" style="border-bottom: 1px solid var(--cs-border-light);">
+                <h5 class="fw-bold mb-0" style="color: var(--cs-text-title);">
+                    <i class="bi bi-person-lines-fill me-2" style="color: var(--cs-primary);"></i>Personal &amp; Learning Snapshot
+                </h5>
+                <a href="{% url 'student:student_profile' %}" class="small fw-semibold" style="color: var(--cs-primary);">Full Profile →</a>
+            </div>
+
+            <div class="d-flex flex-column gap-2 small mb-4">
+                <div class="d-flex justify-content-between py-2" style="border-bottom: 1px solid var(--cs-border-light);">
+                    <span style="color: var(--cs-text-muted);">Student ID</span>
+                    <strong style="color: var(--cs-primary); font-family: var(--font-mono);">{{ student.student_id|default:"Not set" }}</strong>
+                </div>
+                <div class="d-flex justify-content-between py-2" style="border-bottom: 1px solid var(--cs-border-light);">
+                    <span style="color: var(--cs-text-muted);">Phone Number</span>
+                    <strong style="color: var(--cs-text-title); font-family: var(--font-mono);">{{ student.phone|default:"Not set" }}</strong>
+                </div>
+                <div class="d-flex justify-content-between py-2" style="border-bottom: 1px solid var(--cs-border-light);">
+                    <span style="color: var(--cs-text-muted);">Date of Birth</span>
+                    <strong style="color: var(--cs-text-title);">{% if student.date_of_birth %}{{ student.date_of_birth|date:"M d, Y" }}{% else %}Not provided{% endif %}</strong>
+                </div>
+                <div class="d-flex justify-content-between gap-3 py-2" style="border-bottom: 1px solid var(--cs-border-light);">
+                    <span class="flex-shrink-0" style="color: var(--cs-text-muted);">Location</span>
+                    <strong class="text-end text-truncate" style="color: var(--cs-text-title); max-width: 260px;">{{ student.full_address|default:"Not provided" }}</strong>
+                </div>
+            </div>
+
+            {% if category_stats %}
+            <h6 class="fw-bold small text-uppercase mb-2" style="color: var(--cs-text-muted); font-family: var(--font-mono); font-size: 0.7rem;">Enrolled Domains</h6>
+            <div class="d-flex flex-column gap-2">
+                {% for cat in category_stats %}
+                <div>
+                    <div class="d-flex justify-content-between small mb-1">
+                        <span class="fw-semibold" style="color: var(--cs-text-title);">{{ cat.category }}</span>
+                        <span style="color: var(--cs-text-muted); font-family: var(--font-mono);">{{ cat.course_count }} course{{ cat.course_count|pluralize }} ({{ cat.percent }}%)</span>
+                    </div>
+                    <div class="progress" style="height: 6px; background: var(--cs-bg-card-subtle); border-radius: 999px;">
+                        <div class="progress-bar" role="progressbar" style="width: {{ cat.percent }}%; background: var(--cs-gradient-sphere); border-radius: 999px;"></div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% elif catalog_categories %}
+            <h6 class="fw-bold small text-uppercase mb-2" style="color: var(--cs-text-muted); font-family: var(--font-mono); font-size: 0.7rem;">Explore Course Categories</h6>
+            <div class="d-flex flex-wrap gap-2">
+                {% for cat in catalog_categories %}
+                <a href="{% url 'student:course_list' %}?category={{ cat|urlencode }}" class="glass-pill-btn py-1 px-3 small">
+                    {{ cat }} →
+                </a>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="cs-panel p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3 pb-2" style="border-bottom: 1px solid var(--cs-border-light);">
+                <h5 class="fw-bold mb-0" style="color: var(--cs-text-title);">
+                    <i class="bi bi-receipt-cutoff me-2" style="color: #10B981;"></i>Recent Orders &amp; Receipts
+                </h5>
+                <a href="{% url 'student:order_history' %}" class="small fw-semibold" style="color: var(--cs-primary);">All Orders →</a>
+            </div>
+
+            {% if orders %}
+            <div class="d-flex flex-column gap-2">
+                {% for order in orders %}
+                <div class="glass-inner-card p-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <div>
+                        <span class="fw-bold" style="color: var(--cs-text-title); font-family: var(--font-mono);">{{ order.order_id }}</span>
+                        <span class="small ms-2" style="color: var(--cs-text-muted);">{{ order.created_at|date:"M d, Y" }} · {{ order.items.count }} item{{ order.items.count|pluralize }}</span>
+                    </div>
+                    <div class="d-flex align-items-center gap-3">
+                        <span class="fw-bold" style="color: #10B981; font-family: var(--font-mono);">₹{{ order.total_amount }}</span>
+                        <a href="{% url 'student:order_detail' order.order_id %}" class="glass-pill-btn py-1 px-3 small">View Receipt</a>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="text-center py-4">
+                <p class="small mb-2" style="color: var(--cs-text-muted);">No completed payment receipts yet.</p>
+                <a href="{% url 'student:course_list' %}" class="glass-pill-btn py-1 px-3 small">Discover Courses</a>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+{% if recommended_courses %}
+<!-- Recommended Next Courses -->
+<div class="cs-panel p-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2" style="border-bottom: 1px solid var(--cs-border-light);">
+        <div>
+            <h5 class="fw-bold mb-0" style="color: var(--cs-text-title);">
+                <i class="bi bi-rocket-takeoff-fill me-2" style="color: var(--cs-primary);"></i>Recommended Next Courses
+            </h5>
+            <span class="small" style="color: var(--cs-text-muted);">Published courses you haven't enrolled in yet</span>
+        </div>
+        <a href="{% url 'student:course_list' %}" class="glass-pill-btn py-1 px-3 small">Explore Full Catalog →</a>
+    </div>
+
+    <div class="row row-cols-1 row-cols-md-2 g-3">
+        {% for course in recommended_courses %}
+        <div class="col">
+            <div class="glass-inner-card p-3 h-100 d-flex flex-column justify-content-between">
+                <div>
+                    <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                        <span class="badge" style="background: var(--cs-primary-light); color: var(--cs-primary); font-size: 0.72rem;">{{ course.category }}</span>
+                        <span class="fw-bold small" style="color: #10B981; font-family: var(--font-mono);">
+                            {% if course.price > 0 %}₹{{ course.price }}{% else %}FREE{% endif %}
+                        </span>
+                    </div>
+                    <h6 class="fw-bold mb-1" style="color: var(--cs-text-title);">{{ course.course_title }}</h6>
+                    <p class="small mb-2" style="color: var(--cs-text-muted);">{{ course.description|truncatewords:16 }}</p>
+                </div>
+                <div class="d-flex justify-content-between align-items-center pt-2 mt-1" style="border-top: 1px solid var(--cs-border-light);">
+                    <span class="small" style="color: var(--cs-text-muted);">
+                        {{ course.contents_count }} lesson{{ course.contents_count|pluralize }}{% if course.duration %} · {{ course.duration }}{% endif %}
+                    </span>
+                    <a href="{% url 'student:course_detail' course.id %}" class="small fw-bold" style="color: var(--cs-primary);">View Course →</a>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
 {% endblock %}

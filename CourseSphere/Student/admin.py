@@ -6,9 +6,9 @@ from .models import Student, Cart, Order, OrderItem, Enrollment
 
 @admin.register(Student)
 class StudentAdmin(BaseUserProfileAdmin):
-    list_display = ('user', 'full_name', 'email', 'roll_number', 'phone', 'is_active', 'enrollments_count', 'created_at')
+    list_display = ('user', 'full_name', 'email', 'roll_number', 'phone', 'city', 'is_active', 'enrollments_count', 'created_at')
     list_filter = BaseUserProfileAdmin.list_filter
-    search_fields = BaseUserProfileAdmin.search_fields + ('roll_number',)
+    search_fields = BaseUserProfileAdmin.search_fields + ('roll_number', 'city', 'state', 'education')
     ordering = ('-created_at', '-id')
 
     def get_queryset(self, request):

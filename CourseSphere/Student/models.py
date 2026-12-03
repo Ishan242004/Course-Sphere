@@ -1,20 +1,91 @@
+from datetime import date
 from decimal import Decimal
 import uuid
+from django.core.exceptions import ValidationError
+from django.core.validators import FileExtensionValidator
 from django.db import models
 from django.db.models import Q
 from django.contrib.auth.models import User
 from django.utils import timezone
-from Instructor.models import Course
+from Instructor.models import Course, validate_image_size
 
 
 class Student(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='student_profile')
     phone = models.CharField(max_length=15, blank=True, null=True)
-    roll_number = models.CharField(max_length=50, blank=True, null=True)
+    roll_number = models.CharField(max_length=50, blank=True, null=True, verbose_name='Student ID / Roll Number')
+    date_of_birth = models.DateField(blank=True, null=True, verbose_name='Date of Birth')
+    address = models.TextField(max_length=500, blank=True, default='', verbose_name='Address')
+    city = models.CharField(max_length=100, blank=True, default='', verbose_name='City')
+    state = models.CharField(max_length=100, blank=True, default='', verbose_name='State / Region')
+    pincode = models.CharField(max_length=12, blank=True, default='', verbose_name='PIN / Postal Code')
+    education = models.CharField(max_length=150, blank=True, default='', verbose_name='Education / Qualification')
+    bio = models.TextField(max_length=1000, blank=True, default='', verbose_name='About / Learning Bio')
+    profile_photo = models.ImageField(
+        upload_to='students/avatars/',
+        blank=True,
+        null=True,
+        verbose_name='Profile Photo',
+        validators=[
+            FileExtensionValidator(
+                allowed_extensions=['jpg', 'jpeg', 'png', 'webp', 'gif'],
+                message='Only jpg, jpeg, png, webp, and gif formats are allowed.',
+            ),
+            validate_image_size,
+        ],
+    )
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    @property
+    def student_id(self) -> str:
+        roll = (self.roll_number or '').strip()
+        if roll:
+            return roll
+        return f"STU-{self.id:04d}" if self.id else ''
+
+    @property
+    def full_address(self) -> str:
+        parts = [
+            part.strip()
+            for part in (self.address, self.city, self.state, self.pincode)
+            if part and part.strip()
+        ]
+        return ', '.join(parts)
+
+    @property
+    def profile_completion(self) -> dict:
+        checks = [
+            ('Full Name', bool(self.user.first_name.strip() and self.user.last_name.strip())),
+            ('Email Address', bool(self.user.email.strip())),
+            ('Student ID', bool((self.roll_number or '').strip())),
+            ('Phone Number', bool((self.phone or '').strip())),
+            ('Date of Birth', bool(self.date_of_birth)),
+            ('Address', bool((self.address or '').strip())),
+            ('Education', bool((self.education or '').strip())),
+            ('Profile Bio', bool((self.bio or '').strip())),
+        ]
+        completed = sum(1 for _, ok in checks if ok)
+        total = len(checks)
+        missing = [label for label, ok in checks if not ok]
+        return {
+            'completed': completed,
+            'total': total,
+            'percent': round((completed / total) * 100) if total else 0,
+            'missing': missing,
+        }
+
+    def clean(self):
+        super().clean()
+        if self.date_of_birth:
+            today = timezone.localdate()
+            if self.date_of_birth > today:
+                raise ValidationError({'date_of_birth': 'Date of birth cannot be in the future.'})
+            if self.date_of_birth < date(1920, 1, 1):
+                raise ValidationError({'date_of_birth': 'Please enter a valid date of birth after 1920.'})
 
     def __str__(self):
-        return f"{self.user.username} ({self.roll_number or 'Student'})"
+        return f"{self.user.username} ({self.student_id or 'Student'})"
 
 
 class Cart(models.Model):

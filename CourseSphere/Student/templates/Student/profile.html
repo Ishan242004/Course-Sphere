@@ -1,0 +1,220 @@
+{% extends 'Student/student_base.html' %}
+
+{% block title %}My Student Profile — CourseSphere{% endblock %}
+
+{% block student_content %}
+<!-- Header Panel -->
+<div class="cs-panel p-4 mb-4">
+    <nav aria-label="breadcrumb" class="mb-2">
+        <ol class="breadcrumb glass-breadcrumb mb-0 align-items-center">
+            <li class="breadcrumb-item"><a href="{% url 'home' %}"><i class="bi bi-house-door-fill me-1"></i> Home</a></li>
+            <li class="breadcrumb-item"><a href="{% url 'student:student_dashboard' %}">Dashboard</a></li>
+            <li class="breadcrumb-item active" aria-current="page">My Profile</li>
+        </ol>
+    </nav>
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div>
+            <h1 class="display-6 fw-extrabold mb-1" style="color: var(--cs-text-title);">Student Profile</h1>
+            <p class="mb-0" style="color: var(--cs-text-muted);">View your verified Student ID, personal contact details, address, and academic profile.</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'student:student_dashboard' %}" class="glass-pill-btn d-inline-flex align-items-center gap-2 py-2 px-3">
+                <i class="bi bi-arrow-left"></i> Dashboard
+            </a>
+            <a href="{% url 'student:student_profile_edit' %}" class="glass-btn-primary d-inline-flex align-items-center gap-2 py-2 px-4">
+                <i class="bi bi-pencil-square"></i> Edit Profile
+            </a>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 align-items-start">
+    <!-- Left Identity & Learning Summary Column -->
+    <aside class="col-lg-4">
+        <div class="cs-panel p-0 overflow-hidden mb-4">
+            <div class="p-4 text-white" style="background: var(--cs-gradient-navy);">
+                <div class="d-flex align-items-center gap-3 mb-3">
+                    {% if student.profile_photo %}
+                    <img src="{{ student.profile_photo.url }}"
+                         alt="{{ student.user.get_full_name|default:student.user.username }}"
+                         style="width: 68px; height: 68px; border-radius: 16px; object-fit: cover; flex-shrink: 0; border: 2px solid rgba(0, 205, 204, 0.5);">
+                    {% else %}
+                    <div style="width: 68px; height: 68px; border-radius: 16px; background: var(--cs-gradient-sphere); display: flex; align-items: center; justify-content: center; font-size: 1.85rem; font-weight: 800; color: #fff; flex-shrink: 0;">
+                        {{ student.user.first_name|default:student.user.username|slice:":1"|upper }}
+                    </div>
+                    {% endif %}
+                    <div class="overflow-hidden">
+                        <h5 class="fw-bold text-white mb-0 text-truncate">{{ student.user.get_full_name|default:student.user.username }}</h5>
+                        <div class="small" style="color: rgba(255,255,255,0.78); font-family: var(--font-mono);">@{{ student.user.username }}</div>
+                    </div>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <span class="badge rounded-pill" style="background: rgba(0, 205, 204, 0.2); color: #00eeba; border: 1px solid rgba(0, 205, 204, 0.35); font-family: var(--font-mono);">
+                        ID: {{ student.student_id }}
+                    </span>
+                    <span class="badge rounded-pill" style="background: rgba(16, 185, 129, 0.22); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.38);">
+                        Verified Active
+                    </span>
+                </div>
+            </div>
+
+            <div class="p-4 small d-flex flex-column gap-2">
+                <div class="d-flex justify-content-between py-2" style="border-bottom: 1px solid var(--cs-border-light);">
+                    <span style="color: var(--cs-text-muted);">Account ID</span>
+                    <strong style="color: var(--cs-text-title); font-family: var(--font-mono);">#{{ student.id }}</strong>
+                </div>
+                <div class="d-flex justify-content-between py-2" style="border-bottom: 1px solid var(--cs-border-light);">
+                    <span style="color: var(--cs-text-muted);">Enrolled Courses</span>
+                    <strong style="color: var(--cs-primary); font-family: var(--font-mono);">{{ stats.enrolled_courses }}</strong>
+                </div>
+                <div class="d-flex justify-content-between py-2" style="border-bottom: 1px solid var(--cs-border-light);">
+                    <span style="color: var(--cs-text-muted);">Unlocked Materials</span>
+                    <strong style="color: var(--cs-text-title); font-family: var(--font-mono);">{{ stats.total_materials }}</strong>
+                </div>
+                <div class="d-flex justify-content-between py-2" style="border-bottom: 1px solid var(--cs-border-light);">
+                    <span style="color: var(--cs-text-muted);">Paid Orders</span>
+                    <strong style="color: #10B981; font-family: var(--font-mono);">{{ stats.paid_orders }} (₹{{ stats.total_spent|floatformat:2 }})</strong>
+                </div>
+                <div class="d-flex justify-content-between py-2" style="border-bottom: 1px solid var(--cs-border-light);">
+                    <span style="color: var(--cs-text-muted);">Member Since</span>
+                    <strong style="color: var(--cs-text-title);">{{ student.created_at|date:"M d, Y" }}</strong>
+                </div>
+                <div class="d-flex justify-content-between py-2">
+                    <span style="color: var(--cs-text-muted);">Last Updated</span>
+                    <strong style="color: var(--cs-text-title);">{{ student.updated_at|date:"M d, Y" }}</strong>
+                </div>
+            </div>
+        </div>
+
+        <!-- Profile Completeness Card -->
+        <div class="cs-panel p-4">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h6 class="fw-bold mb-0" style="color: var(--cs-text-title);">Profile Completeness</h6>
+                <span class="fw-bold small" style="color: var(--cs-primary); font-family: var(--font-mono);">{{ profile_completion.percent }}%</span>
+            </div>
+            <div class="progress mb-3" style="height: 8px; background: var(--cs-bg-card-subtle); border-radius: 999px;">
+                <div class="progress-bar" role="progressbar"
+                     style="width: {{ profile_completion.percent }}%; background: var(--cs-gradient-sphere); border-radius: 999px;"
+                     aria-valuenow="{{ profile_completion.percent }}" aria-valuemin="0" aria-valuemax="100"></div>
+            </div>
+            {% if profile_completion.missing %}
+            <p class="small mb-3" style="color: var(--cs-text-muted);">
+                Missing: {{ profile_completion.missing|join:", " }}.
+            </p>
+            {% else %}
+            <p class="small text-success fw-semibold mb-3">
+                <i class="bi bi-check-circle-fill me-1"></i> Your student profile is 100% complete.
+            </p>
+            {% endif %}
+            <a href="{% url 'student:student_profile_edit' %}" class="glass-pill-btn w-100 justify-content-center py-2">
+                <i class="bi bi-pencil me-1"></i> Update Details
+            </a>
+        </div>
+    </aside>
+
+    <!-- Right Personal, Address & Academic Details -->
+    <div class="col-lg-8 d-flex flex-column gap-4">
+        <!-- Personal & Contact Info -->
+        <div class="cs-panel p-4">
+            <div class="d-flex justify-content-between align-items-center mb-3 pb-2" style="border-bottom: 1px solid var(--cs-border-light);">
+                <h5 class="fw-bold mb-0" style="color: var(--cs-text-title);">
+                    <i class="bi bi-person-vcard-fill me-2" style="color: var(--cs-primary);"></i>Personal &amp; Contact Information
+                </h5>
+                <a href="{% url 'student:student_profile_edit' %}" class="small fw-semibold" style="color: var(--cs-primary);">Edit →</a>
+            </div>
+            <div class="row g-3">
+                <div class="col-sm-6">
+                    <div class="glass-inner-card p-3 h-100">
+                        <div class="small text-uppercase fw-bold mb-1" style="color: var(--cs-text-muted); font-size: 0.7rem; font-family: var(--font-mono);">Full Name</div>
+                        <div class="fw-bold" style="color: var(--cs-text-title);">{{ student.user.get_full_name|default:student.user.username }}</div>
+                    </div>
+                </div>
+                <div class="col-sm-6">
+                    <div class="glass-inner-card p-3 h-100">
+                        <div class="small text-uppercase fw-bold mb-1" style="color: var(--cs-text-muted); font-size: 0.7rem; font-family: var(--font-mono);">Student ID / Roll Number</div>
+                        <div class="fw-bold" style="color: var(--cs-primary); font-family: var(--font-mono);">{{ student.student_id|default:"Not provided" }}</div>
+                    </div>
+                </div>
+                <div class="col-sm-6">
+                    <div class="glass-inner-card p-3 h-100">
+                        <div class="small text-uppercase fw-bold mb-1" style="color: var(--cs-text-muted); font-size: 0.7rem; font-family: var(--font-mono);">Email Address</div>
+                        <div class="fw-bold text-break" style="color: var(--cs-text-title);">{{ student.user.email|default:"Not provided" }}</div>
+                    </div>
+                </div>
+                <div class="col-sm-6">
+                    <div class="glass-inner-card p-3 h-100">
+                        <div class="small text-uppercase fw-bold mb-1" style="color: var(--cs-text-muted); font-size: 0.7rem; font-family: var(--font-mono);">Phone Number</div>
+                        <div class="fw-bold" style="color: var(--cs-text-title); font-family: var(--font-mono);">{{ student.phone|default:"Not provided" }}</div>
+                    </div>
+                </div>
+                <div class="col-sm-6">
+                    <div class="glass-inner-card p-3 h-100">
+                        <div class="small text-uppercase fw-bold mb-1" style="color: var(--cs-text-muted); font-size: 0.7rem; font-family: var(--font-mono);">Date of Birth</div>
+                        <div class="fw-bold" style="color: var(--cs-text-title);">
+                            {% if student.date_of_birth %}{{ student.date_of_birth|date:"F d, Y" }}{% else %}Not provided{% endif %}
+                        </div>
+                    </div>
+                </div>
+                <div class="col-sm-6">
+                    <div class="glass-inner-card p-3 h-100">
+                        <div class="small text-uppercase fw-bold mb-1" style="color: var(--cs-text-muted); font-size: 0.7rem; font-family: var(--font-mono);">Username</div>
+                        <div class="fw-bold" style="color: var(--cs-text-title); font-family: var(--font-mono);">@{{ student.user.username }}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Residential Address -->
+        <div class="cs-panel p-4">
+            <h5 class="fw-bold mb-3 pb-2" style="color: var(--cs-text-title); border-bottom: 1px solid var(--cs-border-light);">
+                <i class="bi bi-geo-alt-fill me-2" style="color: #10B981;"></i>Address &amp; Location
+            </h5>
+            <div class="row g-3">
+                <div class="col-12">
+                    <div class="glass-inner-card p-3">
+                        <div class="small text-uppercase fw-bold mb-1" style="color: var(--cs-text-muted); font-size: 0.7rem; font-family: var(--font-mono);">Street Address</div>
+                        <div class="fw-semibold" style="color: var(--cs-text-title);">{{ student.address|default:"Not provided" }}</div>
+                    </div>
+                </div>
+                <div class="col-sm-4">
+                    <div class="glass-inner-card p-3 h-100">
+                        <div class="small text-uppercase fw-bold mb-1" style="color: var(--cs-text-muted); font-size: 0.7rem; font-family: var(--font-mono);">City</div>
+                        <div class="fw-semibold" style="color: var(--cs-text-title);">{{ student.city|default:"—" }}</div>
+                    </div>
+                </div>
+                <div class="col-sm-4">
+                    <div class="glass-inner-card p-3 h-100">
+                        <div class="small text-uppercase fw-bold mb-1" style="color: var(--cs-text-muted); font-size: 0.7rem; font-family: var(--font-mono);">State / Region</div>
+                        <div class="fw-semibold" style="color: var(--cs-text-title);">{{ student.state|default:"—" }}</div>
+                    </div>
+                </div>
+                <div class="col-sm-4">
+                    <div class="glass-inner-card p-3 h-100">
+                        <div class="small text-uppercase fw-bold mb-1" style="color: var(--cs-text-muted); font-size: 0.7rem; font-family: var(--font-mono);">PIN / Postal Code</div>
+                        <div class="fw-semibold" style="color: var(--cs-text-title); font-family: var(--font-mono);">{{ student.pincode|default:"—" }}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Education & Profile Bio -->
+        <div class="cs-panel p-4">
+            <h5 class="fw-bold mb-3 pb-2" style="color: var(--cs-text-title); border-bottom: 1px solid var(--cs-border-light);">
+                <i class="bi bi-journal-bookmark-fill me-2" style="color: var(--cs-primary);"></i>Academic Profile &amp; Bio
+            </h5>
+            <div class="d-flex flex-column gap-3">
+                <div class="glass-inner-card p-3">
+                    <div class="small text-uppercase fw-bold mb-1" style="color: var(--cs-text-muted); font-size: 0.7rem; font-family: var(--font-mono);">Education / Qualification</div>
+                    <div class="fw-semibold" style="color: var(--cs-text-title);">{{ student.education|default:"Not provided" }}</div>
+                </div>
+                <div class="glass-inner-card p-3">
+                    <div class="small text-uppercase fw-bold mb-1" style="color: var(--cs-text-muted); font-size: 0.7rem; font-family: var(--font-mono);">About &amp; Learning Goals</div>
+                    <p class="mb-0" style="color: var(--cs-text-body); line-height: 1.65;">
+                        {{ student.bio|default:"No bio added yet. Click Edit Profile to add your learning interests and goals."|linebreaksbr }}
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

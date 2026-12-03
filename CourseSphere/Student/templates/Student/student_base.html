@@ -1,0 +1,42 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block navbar %}{% endblock %}
+{% block messages %}{% endblock %}
+{% block footer %}{% endblock %}
+
+{% block content %}
+<div class="admin-app-layout">
+    <!-- Left Sidebar Rail -->
+    <aside class="admin-sidebar-pane">
+        {% include 'Student/sidebar.html' %}
+    </aside>
+
+    <!-- Main Scrollable Student Cockpit Workspace -->
+    <div class="admin-content-pane">
+        <div class="admin-content-container">
+            {% if messages %}
+            <div class="mb-4">
+                {% for message in messages %}
+                <div class="alert alert-{{ message.tags|default:'info' }} glass-alert alert-dismissible fade show d-flex align-items-center gap-3" role="alert">
+                    {% if message.tags == 'danger' or message.tags == 'error' %}
+                    <i class="bi bi-exclamation-octagon-fill fs-4 text-danger flex-shrink-0"></i>
+                    {% elif message.tags == 'success' %}
+                    <i class="bi bi-check-circle-fill fs-4 text-success flex-shrink-0"></i>
+                    {% elif message.tags == 'warning' %}
+                    <i class="bi bi-exclamation-triangle-fill fs-4 text-warning flex-shrink-0"></i>
+                    {% else %}
+                    <i class="bi bi-info-circle-fill fs-4 text-primary flex-shrink-0"></i>
+                    {% endif %}
+                    <div class="fw-medium" style="font-size: 0.94rem;">{{ message }}</div>
+                    <button type="button" class="btn-close ms-auto" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            {% block student_content %}{% endblock %}
+        </div>
+    </div>
+</div>
+{% endblock %}

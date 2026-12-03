@@ -1,0 +1,92 @@
+{% extends 'Student/student_base.html' %}
+
+{% block title %}Orders &amp; Receipts — CourseSphere{% endblock %}
+
+{% block student_content %}
+<div class="cs-panel p-4 mb-4">
+    <nav aria-label="breadcrumb" class="mb-2">
+        <ol class="breadcrumb glass-breadcrumb mb-0 align-items-center">
+            <li class="breadcrumb-item"><a href="{% url 'home' %}"><i class="bi bi-house-door-fill me-1"></i> Home</a></li>
+            <li class="breadcrumb-item"><a href="{% url 'student:student_dashboard' %}">Dashboard</a></li>
+            <li class="breadcrumb-item active" aria-current="page">Orders &amp; Receipts</li>
+        </ol>
+    </nav>
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div>
+            <h1 class="display-6 fw-extrabold mb-1" style="color: var(--cs-text-title);">Orders &amp; Payment Receipts</h1>
+            <p class="mb-0" style="color: var(--cs-text-muted);">Review your course purchases, applied coupons, GST invoices, and payment statuses.</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <span class="glass-pill-btn py-2 px-3 small" style="font-family: var(--font-mono);">
+                Total Paid: <strong class="ms-1 text-success">₹{{ total_spent|floatformat:2 }}</strong> ({{ paid_orders_count }}/{{ total_orders }})
+            </span>
+        </div>
+    </div>
+</div>
+
+<!-- Status Filter Pills -->
+<div class="d-flex flex-wrap gap-2 mb-4">
+    <a href="{% url 'student:order_history' %}" class="glass-pill-btn py-1 px-3 small {% if not selected_status %}fw-bold text-primary border-primary{% endif %}">All Orders ({{ total_orders }})</a>
+    <a href="{% url 'student:order_history' %}?status=PAID" class="glass-pill-btn py-1 px-3 small {% if selected_status == 'PAID' %}fw-bold text-success border-success{% endif %}">Paid</a>
+    <a href="{% url 'student:order_history' %}?status=PENDING" class="glass-pill-btn py-1 px-3 small {% if selected_status == 'PENDING' %}fw-bold text-warning border-warning{% endif %}">Pending</a>
+    <a href="{% url 'student:order_history' %}?status=FAILED" class="glass-pill-btn py-1 px-3 small {% if selected_status == 'FAILED' %}fw-bold text-danger border-danger{% endif %}">Failed</a>
+</div>
+
+{% if orders %}
+<div class="glass-table-wrapper">
+    <div class="table-responsive">
+        <table class="glass-table align-middle">
+            <thead>
+                <tr>
+                    <th>Order ID</th>
+                    <th>Courses</th>
+                    <th>Payment Method</th>
+                    <th>Total</th>
+                    <th>Status</th>
+                    <th>Date</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for order in orders %}
+                <tr>
+                    <td class="fw-bold" style="font-family: var(--font-mono); color: var(--cs-text-title);">{{ order.order_id }}</td>
+                    <td>
+                        {% for item in order.items.all %}
+                        <div class="small fw-semibold" style="color: var(--cs-text-body);">{{ item.course_title }}</div>
+                        {% endfor %}
+                    </td>
+                    <td class="small">{{ order.get_payment_method_display }}</td>
+                    <td class="fw-bold" style="font-family: var(--font-mono); color: #10B981;">₹{{ order.total_amount }}</td>
+                    <td>
+                        {% if order.status == 'PAID' %}
+                        <span class="badge bg-success bg-opacity-10 text-success">Paid</span>
+                        {% elif order.status == 'PENDING' %}
+                        <span class="badge bg-warning bg-opacity-10 text-warning">Pending</span>
+                        {% else %}
+                        <span class="badge bg-danger bg-opacity-10 text-danger">Failed</span>
+                        {% endif %}
+                    </td>
+                    <td class="small" style="color: var(--cs-text-muted);">{{ order.created_at|date:"M d, Y" }}</td>
+                    <td class="text-end">
+                        {% if order.status == 'PAID' %}
+                        <a href="{% url 'student:order_detail' order.order_id %}" class="glass-pill-btn py-1 px-3 small">View Receipt</a>
+                        {% else %}
+                        <a href="{% url 'student:cart' %}" class="glass-pill-btn py-1 px-3 small">Go to Cart</a>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% else %}
+<div class="cs-panel p-5 text-center">
+    <div class="mb-3" style="font-size: 2.25rem; color: var(--cs-text-dim);"><i class="bi bi-receipt"></i></div>
+    <h5 class="fw-bold mb-2" style="color: var(--cs-text-title);">No Orders Yet</h5>
+    <p class="small mb-4" style="color: var(--cs-text-muted);">Once you enroll in a course through checkout, your itemized receipts will appear here.</p>
+    <a href="{% url 'student:course_list' %}" class="glass-btn-primary py-2 px-4">Browse Courses</a>
+</div>
+{% endif %}
+{% endblock %}

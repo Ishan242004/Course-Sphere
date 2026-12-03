@@ -1,13 +1,19 @@
+from datetime import date, timedelta
 import hashlib
 import hmac
+from io import BytesIO
 import json
+import tempfile
 from decimal import Decimal
 from unittest.mock import patch
+from PIL import Image
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, Client, override_settings
 from django.urls import reverse
+from django.utils import timezone
 from django.contrib.auth.models import User
-from Student.models import Student, Cart, Order, Enrollment
-from Instructor.models import Instructor, Course
+from Student.models import Student, Cart, Order, OrderItem, Enrollment
+from Instructor.models import Instructor, Course, CourseContent
 
 
 class StudentAuthTests(TestCase):
@@ -801,5 +807,336 @@ class StudentCartAndPaymentTests(TestCase):
         self.assertTrue(replay_res.json()['duplicate'])
         self.assertFalse(Enrollment.objects.filter(student=self.student, course=self.course_two).exists())
         self.assertEqual(Order.objects.get(razorpay_order_id='order_SECOND_200').status, 'PENDING')
+
+
+class StudentProfileAndDashboardTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.profile_url = reverse('student:student_profile')
+        self.edit_profile_url = reverse('student:student_profile_edit')
+        self.dashboard_url = reverse('student:student_dashboard')
+        self.my_courses_url = reverse('student:my_courses')
+        self.orders_url = reverse('student:order_history')
+
+        self.student_user = User.objects.create_user(
+            username='aarav_stu',
+            email='aarav@student.com',
+            password='StudentPassword123',
+            first_name='Aarav',
+            last_name='Mehta',
+        )
+        self.student = Student.objects.create(
+            user=self.student_user,
+            phone='9810001001',
+            roll_number='STU-PROF-01',
+            date_of_birth=date(2002, 5, 14),
+            address='12 MG Road',
+            city='Bengaluru',
+            state='Karnataka',
+            pincode='560001',
+            education='B.Tech CS',
+            bio='Learning Django backend architecture.',
+        )
+
+        self.other_user = User.objects.create_user(
+            username='kavya_stu',
+            email='kavya@student.com',
+            password='StudentPassword123',
+            first_name='Kavya',
+            last_name='Nair',
+        )
+        self.other_student = Student.objects.create(
+            user=self.other_user,
+            phone='9810002002',
+            roll_number='STU-PROF-02',
+        )
+
+        self.instructor_user = User.objects.create_user(
+            username='prof_arjun',
+            email='arjun@instructor.com',
+            password='InstPassword123',
+            first_name='Arjun',
+            last_name='Rao',
+        )
+        self.instructor = Instructor.objects.create(
+            user=self.instructor_user,
+            specialization='Backend Systems',
+        )
+
+        self.enrolled_course = Course.objects.create(
+            course_title='Django Production Systems',
+            category='Web Development',
+            price=Decimal('1999.00'),
+            description='Deep dive into production Django deployments and optimization.',
+            duration='8 Weeks',
+            status='Published',
+            instructor=self.instructor,
+        )
+        self.content = CourseContent.objects.create(
+            course=self.enrolled_course,
+            title='WSGI & Caching Deep Dive',
+            description='Deployment and caching strategies.',
+            video_url='https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+        )
+
+        self.recommended_course = Course.objects.create(
+            course_title='Distributed Systems Essentials',
+            category='Architecture',
+            price=Decimal('2499.00'),
+            description='Consensus, replication, and partitioning patterns.',
+            duration='6 Weeks',
+            status='Published',
+            instructor=self.instructor,
+        )
+
+        self.paid_order = Order.objects.create(
+            student=self.student,
+            subtotal=Decimal('1999.00'),
+            total_amount=Decimal('2358.82'),
+            tax_amount=Decimal('359.82'),
+            payment_method='RAZORPAY',
+            razorpay_payment_id='pay_prof_test_1',
+            status='PAID',
+        )
+        OrderItem.objects.create(
+            order=self.paid_order,
+            course=self.enrolled_course,
+            course_title=self.enrolled_course.course_title,
+            price=self.enrolled_course.price,
+        )
+        Enrollment.objects.create(
+            student=self.student,
+            course=self.enrolled_course,
+            order=self.paid_order,
+            status='Active',
+            payment_reference='pay_prof_test_1',
+        )
+
+    @staticmethod
+    def _make_test_png():
+        buffer = BytesIO()
+        Image.new('RGB', (16, 16), color=(46, 103, 255)).save(buffer, format='PNG')
+        return SimpleUploadedFile('avatar.png', buffer.getvalue(), content_type='image/png')
+
+    def test_profile_and_dashboard_require_authenticated_student(self):
+        for url in (self.profile_url, self.edit_profile_url, self.dashboard_url, self.my_courses_url, self.orders_url):
+            res = self.client.get(url)
+            self.assertEqual(res.status_code, 302)
+            self.assertIn(reverse('student:student_login'), res['Location'])
+
+        # Instructor account without student_profile is denied access
+        for url in (self.profile_url, self.edit_profile_url):
+            self.client.force_login(self.instructor_user)
+            denied = self.client.get(url, follow=True)
+            self.assertRedirects(denied, reverse('student:student_login'))
+            self.assertContains(denied, "Access denied. Only registered students can access this area.")
+
+    def test_student_can_view_own_profile_with_personal_and_learning_details(self):
+        self.client.force_login(self.student_user)
+        response = self.client.get(self.profile_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, 'Student/profile.html')
+        self.assertContains(response, 'Aarav Mehta')
+        self.assertContains(response, 'STU-PROF-01')
+        self.assertContains(response, '9810001001')
+        self.assertContains(response, 'May 14, 2002')
+        self.assertContains(response, '12 MG Road')
+        self.assertContains(response, 'Bengaluru')
+        self.assertContains(response, 'Karnataka')
+        self.assertContains(response, '560001')
+        self.assertContains(response, 'B.Tech CS')
+        self.assertContains(response, 'Learning Django backend architecture.')
+        self.assertContains(response, '100%')
+
+        # Global navbar includes profile link for logged-in student
+        home_res = self.client.get(reverse('home'))
+        self.assertContains(home_res, self.profile_url)
+
+    def test_student_can_update_own_profile_with_valid_data_and_photo(self):
+        self.client.force_login(self.student_user)
+        with tempfile.TemporaryDirectory() as media_dir:
+            with override_settings(MEDIA_ROOT=media_dir):
+                res = self.client.post(
+                    self.edit_profile_url,
+                    {
+                        'first_name': 'Aarav',
+                        'last_name': 'Sharma',
+                        'email': 'aarav.sharma@student.com',
+                        'roll_number': 'STU-PROF-99',
+                        'phone': '9810009999',
+                        'date_of_birth': '2001-11-20',
+                        'address': '44 Park Street',
+                        'city': 'Kolkata',
+                        'state': 'West Bengal',
+                        'pincode': '700016',
+                        'education': 'M.Tech AI',
+                        'bio': 'Building scalable APIs and ML pipelines.',
+                        'profile_photo': self._make_test_png(),
+                    },
+                    follow=True,
+                )
+                self.assertRedirects(res, self.profile_url)
+                self.assertContains(res, "Your student profile has been updated successfully.")
+                self.student.refresh_from_db()
+                self.student_user.refresh_from_db()
+
+                self.assertEqual(self.student_user.last_name, 'Sharma')
+                self.assertEqual(self.student_user.email, 'aarav.sharma@student.com')
+                self.assertEqual(self.student.roll_number, 'STU-PROF-99')
+                self.assertEqual(self.student.phone, '9810009999')
+                self.assertEqual(self.student.date_of_birth, date(2001, 11, 20))
+                self.assertEqual(self.student.address, '44 Park Street')
+                self.assertEqual(self.student.city, 'Kolkata')
+                self.assertEqual(self.student.state, 'West Bengal')
+                self.assertEqual(self.student.pincode, '700016')
+                self.assertEqual(self.student.education, 'M.Tech AI')
+                self.assertTrue(bool(self.student.profile_photo.name))
+
+                # Removing existing photo works cleanly
+                remove_res = self.client.post(
+                    self.edit_profile_url,
+                    {
+                        'first_name': 'Aarav',
+                        'last_name': 'Sharma',
+                        'email': 'aarav.sharma@student.com',
+                        'roll_number': 'STU-PROF-99',
+                        'phone': '9810009999',
+                        'date_of_birth': '2001-11-20',
+                        'address': '44 Park Street',
+                        'city': 'Kolkata',
+                        'state': 'West Bengal',
+                        'pincode': '700016',
+                        'education': 'M.Tech AI',
+                        'bio': 'Updated bio.',
+                        'remove_photo': 'on',
+                    },
+                    follow=True,
+                )
+                self.assertRedirects(remove_res, self.profile_url)
+                self.student.refresh_from_db()
+                self.assertFalse(bool(self.student.profile_photo))
+
+    def test_student_profile_validation_rejects_invalid_and_duplicate_inputs(self):
+        self.client.force_login(self.student_user)
+        base_payload = {
+            'first_name': 'Aarav',
+            'last_name': 'Mehta',
+            'email': 'aarav@student.com',
+            'roll_number': 'STU-PROF-01',
+            'phone': '9810001001',
+            'date_of_birth': '2002-05-14',
+            'address': '12 MG Road',
+            'city': 'Bengaluru',
+            'state': 'Karnataka',
+            'pincode': '560001',
+            'education': 'B.Tech CS',
+            'bio': 'Learning Django.',
+        }
+
+        # 1. Future DOB rejected
+        future_dob = (timezone.localdate() + timedelta(days=10)).isoformat()
+        res_dob = self.client.post(self.edit_profile_url, {**base_payload, 'date_of_birth': future_dob})
+        self.assertEqual(res_dob.status_code, 200)
+        self.assertContains(res_dob, "Date of birth cannot be in the future.")
+
+        # 2. Invalid non-numeric phone rejected
+        res_phone = self.client.post(self.edit_profile_url, {**base_payload, 'phone': '98100abcde'})
+        self.assertEqual(res_phone.status_code, 200)
+        self.assertContains(res_phone, "Phone number must contain digits only.")
+
+        # 3. Duplicate email, phone, and Student ID rejected
+        res_dup_email = self.client.post(self.edit_profile_url, {**base_payload, 'email': 'kavya@student.com'})
+        self.assertEqual(res_dup_email.status_code, 200)
+        self.assertContains(res_dup_email, "Another account already uses this email address.")
+
+        res_dup_phone = self.client.post(self.edit_profile_url, {**base_payload, 'phone': '9810002002'})
+        self.assertEqual(res_dup_phone.status_code, 200)
+        self.assertContains(res_dup_phone, "already registered to another student")
+
+        res_dup_roll = self.client.post(self.edit_profile_url, {**base_payload, 'roll_number': 'STU-PROF-02'})
+        self.assertEqual(res_dup_roll.status_code, 200)
+        self.assertContains(res_dup_roll, "already assigned to another student")
+
+        # 4. Non-image upload rejected
+        bad_file = SimpleUploadedFile('malware.exe', b'MZ_not_an_image', content_type='application/octet-stream')
+        res_bad_img = self.client.post(self.edit_profile_url, {**base_payload, 'profile_photo': bad_file})
+        self.assertEqual(res_bad_img.status_code, 200)
+        self.assertContains(res_bad_img, "Please correct the errors in your profile form.")
+
+        # 5. Oversized (> 5 MB) image upload rejected
+        png_bytes = self._make_test_png().read()
+        oversized_file = SimpleUploadedFile(
+            'huge.png',
+            png_bytes + (b'\x00' * (5 * 1024 * 1024 + 64)),
+            content_type='image/png',
+        )
+        res_huge_img = self.client.post(self.edit_profile_url, {**base_payload, 'profile_photo': oversized_file})
+        self.assertEqual(res_huge_img.status_code, 200)
+        self.assertContains(res_huge_img, "cannot exceed 5 MB")
+
+        # 6. Missing required fields rejected
+        res_empty = self.client.post(self.edit_profile_url, {**base_payload, 'first_name': ''})
+        self.assertEqual(res_empty.status_code, 200)
+        self.assertContains(res_empty, "First name is required.")
+
+        self.student.refresh_from_db()
+        self.assertEqual(self.student.date_of_birth, date(2002, 5, 14))
+        self.assertEqual(self.student.roll_number, 'STU-PROF-01')
+
+    def test_student_cannot_edit_other_student_profile_even_with_tampered_payload(self):
+        self.client.force_login(self.student_user)
+        res = self.client.post(
+            self.edit_profile_url,
+            {
+                'student_id': str(self.other_student.id),
+                'user': str(self.other_user.id),
+                'first_name': 'Aarav',
+                'last_name': 'Mehta',
+                'email': 'aarav@student.com',
+                'roll_number': 'STU-PROF-01',
+                'phone': '9810001001',
+                'bio': 'Updated strictly for self.',
+            },
+            follow=True,
+        )
+        self.assertRedirects(res, self.profile_url)
+        self.student.refresh_from_db()
+        self.other_student.refresh_from_db()
+        self.other_user.refresh_from_db()
+        self.assertEqual(self.student.bio, 'Updated strictly for self.')
+        self.assertEqual(self.other_student.bio, '')
+        self.assertEqual(self.other_user.first_name, 'Kavya')
+
+    def test_complete_student_dashboard_my_courses_and_order_history(self):
+        self.client.force_login(self.student_user)
+        dash_res = self.client.get(self.dashboard_url)
+        self.assertEqual(dash_res.status_code, 200)
+        self.assertTemplateUsed(dash_res, 'Student/dashboard.html')
+        self.assertTemplateUsed(dash_res, 'Student/student_base.html')
+        self.assertTemplateUsed(dash_res, 'Student/sidebar.html')
+        self.assertNotContains(dash_res, 'class="cs-dock-shell"')
+        self.assertContains(dash_res, 'id="themeToggleBtn"')
+        self.assertContains(dash_res, 'STU-PROF-01')
+        self.assertContains(dash_res, 'Django Production Systems')
+        self.assertContains(dash_res, 'Distributed Systems Essentials')
+        self.assertContains(dash_res, self.paid_order.order_id)
+        self.assertContains(dash_res, self.profile_url)
+        self.assertContains(dash_res, self.my_courses_url)
+        self.assertContains(dash_res, self.orders_url)
+
+        # My Courses page search and filtering
+        courses_res = self.client.get(self.my_courses_url, {'q': 'Production', 'category': 'Web Development'})
+        self.assertEqual(courses_res.status_code, 200)
+        self.assertContains(courses_res, 'Django Production Systems')
+
+        empty_filter = self.client.get(self.my_courses_url, {'q': 'NonexistentCourse'})
+        self.assertContains(empty_filter, 'No Enrolled Courses Found')
+
+        # Order history page
+        orders_res = self.client.get(self.orders_url, {'status': 'PAID'})
+        self.assertEqual(orders_res.status_code, 200)
+        self.assertContains(orders_res, self.paid_order.order_id)
+        self.assertContains(orders_res, '₹2358.82')
+
 
 

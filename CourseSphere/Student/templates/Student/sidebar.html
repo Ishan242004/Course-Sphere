@@ -1,0 +1,124 @@
+{% load static %}
+{% with url_name=request.resolver_match.url_name %}
+<aside class="glass-admin-sidebar d-flex flex-column h-100">
+    <!-- Student Identity & Controls -->
+    <div class="sidebar-brand d-flex align-items-center justify-content-between gap-2">
+        <div class="d-flex align-items-center gap-3 overflow-hidden">
+            {% if student.profile_photo %}
+            <img src="{{ student.profile_photo.url }}"
+                 alt="{{ student.user.get_full_name|default:student.user.username }}"
+                 style="width: 44px; height: 44px; border-radius: 12px; object-fit: cover; flex-shrink: 0; border: 2px solid var(--cs-primary-border);">
+            {% else %}
+            <div style="width: 44px; height: 44px; border-radius: 12px; background: var(--cs-gradient-sphere); display: flex; align-items: center; justify-content: center; color: #fff; font-size: 1.15rem; font-weight: 800; flex-shrink: 0;">
+                {{ student.user.first_name|default:student.user.username|slice:":1"|upper }}
+            </div>
+            {% endif %}
+            <div class="overflow-hidden">
+                <h6 class="fw-bold mb-0 text-truncate" style="font-size: 0.94rem; color: var(--cs-text-title);">
+                    {{ student.user.get_full_name|default:student.user.username }}
+                </h6>
+                <span class="badge"
+                    style="background: rgba(0, 205, 204, 0.16); color: var(--cs-primary); border: 1px solid var(--cs-primary-border); font-size: 0.66rem; letter-spacing: 0.06em; font-weight: 700; border-radius: 9999px; padding: 0.18rem 0.5rem; font-family: var(--font-mono);">
+                    {{ student.student_id|default:"STUDENT" }}
+                </span>
+            </div>
+        </div>
+        <div class="d-flex align-items-center gap-1 flex-shrink-0">
+            <button id="themeToggleBtn" type="button" class="theme-toggle-btn" style="width: 34px; height: 34px;"
+                aria-label="Toggle theme" title="Toggle Theme">
+                <i class="bi bi-moon-stars-fill" id="themeToggleIcon"></i>
+            </button>
+            <button class="btn glass-pill-btn d-lg-none py-1 px-2" type="button" data-bs-toggle="collapse"
+                data-bs-target="#studentSidebarNav" aria-expanded="false" aria-controls="studentSidebarNav"
+                aria-label="Toggle student menu">
+                <i class="bi bi-list fs-5"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- Collapsible on mobile/tablet, permanently open on desktop -->
+    <div id="studentSidebarNav" class="collapse d-lg-flex flex-column flex-grow-1">
+        <div class="sidebar-heading">Learning Hub</div>
+        <ul class="glass-sidebar-nav mb-3">
+            <li>
+                <a href="{% url 'student:student_dashboard' %}"
+                    class="nav-link {% if url_name == 'student_dashboard' %}active{% endif %}">
+                    <i class="bi bi-speedometer2"></i>
+                    <span>Dashboard</span>
+                </a>
+            </li>
+            <li>
+                <a href="{% url 'student:my_courses' %}"
+                    class="nav-link justify-content-between {% if url_name == 'my_courses' %}active{% endif %}">
+                    <span class="d-flex align-items-center gap-2"><i class="bi bi-mortarboard-fill"></i><span>My Courses</span></span>
+                    {% if enrolled_course_ids %}
+                    <span class="badge rounded-pill" style="background: rgba(16, 185, 129, 0.18); color: #10B981; font-family: var(--font-mono); font-size: 0.7rem;">{{ enrolled_course_ids|length }}</span>
+                    {% endif %}
+                </a>
+            </li>
+            <li>
+                <a href="{% url 'student:course_list' %}"
+                    class="nav-link {% if url_name == 'course_list' or url_name == 'student_course_list' %}active{% endif %}">
+                    <i class="bi bi-compass-fill"></i>
+                    <span>Explore Catalog</span>
+                </a>
+            </li>
+        </ul>
+
+        <div class="sidebar-heading">Billing &amp; Orders</div>
+        <ul class="glass-sidebar-nav mb-3">
+            <li>
+                <a href="{% url 'student:cart' %}"
+                    class="nav-link justify-content-between {% if url_name == 'cart' %}active{% endif %}">
+                    <span class="d-flex align-items-center gap-2"><i class="bi bi-cart3"></i><span>Course Cart</span></span>
+                    {% if cart_count > 0 %}
+                    <span class="badge rounded-pill" style="background: rgba(46, 103, 255, 0.18); color: var(--cs-primary); font-family: var(--font-mono); font-size: 0.7rem;">{{ cart_count }}</span>
+                    {% endif %}
+                </a>
+            </li>
+            <li>
+                <a href="{% url 'student:order_history' %}"
+                    class="nav-link {% if url_name == 'order_history' or url_name == 'order_detail' %}active{% endif %}">
+                    <i class="bi bi-receipt-cutoff"></i>
+                    <span>Orders &amp; Receipts</span>
+                </a>
+            </li>
+        </ul>
+
+        <div class="sidebar-heading">Account</div>
+        <ul class="glass-sidebar-nav mb-3">
+            <li>
+                <a href="{% url 'student:student_profile' %}"
+                    class="nav-link {% if url_name == 'student_profile' %}active{% endif %}">
+                    <i class="bi bi-person-badge-fill"></i>
+                    <span>My Profile</span>
+                </a>
+            </li>
+            <li>
+                <a href="{% url 'student:student_profile_edit' %}"
+                    class="nav-link {% if url_name == 'student_profile_edit' %}active{% endif %}">
+                    <i class="bi bi-pencil-square"></i>
+                    <span>Edit Profile</span>
+                </a>
+            </li>
+        </ul>
+
+        <div class="glass-sidebar-footer mt-auto pt-3" style="border-top: 1px solid var(--cs-border-light);">
+            <ul class="glass-sidebar-nav">
+                <li>
+                    <a href="{% url 'home' %}" class="nav-link">
+                        <i class="bi bi-globe-americas"></i>
+                        <span>CourseSphere Home</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="{% url 'student:student_logout' %}" class="nav-link nav-logout">
+                        <i class="bi bi-box-arrow-right"></i>
+                        <span>Sign Out</span>
+                    </a>
+                </li>
+            </ul>
+        </div>
+    </div>
+</aside>
+{% endwith %}

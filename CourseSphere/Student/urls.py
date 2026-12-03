@@ -8,6 +8,9 @@ urlpatterns = [
     path('login/', views.student_login, name='student_login'),
     path('logout/', views.student_logout, name='student_logout'),
     path('dashboard/', views.student_dashboard, name='student_dashboard'),
+    path('my-courses/', views.student_my_courses, name='my_courses'),
+    path('profile/', views.student_profile, name='student_profile'),
+    path('profile/edit/', views.student_edit_profile, name='student_profile_edit'),
     # Courses
     path('courses/', views.course_list, name='course_list'),
     path('courses/<int:course_id>/', views.course_detail, name='course_detail'),
@@ -23,6 +26,7 @@ urlpatterns = [
     path('checkout/', views.checkout, name='checkout'),
     path('razorpay/verify/', views.razorpay_verify_payment, name='razorpay_verify'),
     path('razorpay/failed/', views.razorpay_payment_failed, name='razorpay_failed'),
+    path('orders/', views.student_order_history, name='order_history'),
     path('orders/<str:order_id>/', views.order_detail, name='order_detail'),
     # Forgot Password flow
     path('forgot-password/', views.student_forgot_password, name='student_forgot_password'),

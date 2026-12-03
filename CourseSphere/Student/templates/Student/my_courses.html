@@ -1,0 +1,100 @@
+{% extends 'Student/student_base.html' %}
+
+{% block title %}My Enrolled Courses — CourseSphere{% endblock %}
+
+{% block student_content %}
+<div class="cs-panel p-4 mb-4">
+    <nav aria-label="breadcrumb" class="mb-2">
+        <ol class="breadcrumb glass-breadcrumb mb-0 align-items-center">
+            <li class="breadcrumb-item"><a href="{% url 'home' %}"><i class="bi bi-house-door-fill me-1"></i> Home</a></li>
+            <li class="breadcrumb-item"><a href="{% url 'student:student_dashboard' %}">Dashboard</a></li>
+            <li class="breadcrumb-item active" aria-current="page">My Courses</li>
+        </ol>
+    </nav>
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div>
+            <h1 class="display-6 fw-extrabold mb-1" style="color: var(--cs-text-title);">My Enrolled Courses</h1>
+            <p class="mb-0" style="color: var(--cs-text-muted);">Access lecture videos, downloadable PDF notes, and details for your active enrollments.</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'student:course_list' %}" class="glass-btn-primary d-inline-flex align-items-center gap-2 py-2 px-4">
+                <i class="bi bi-compass"></i> Browse More Courses
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- Filter Bar -->
+<div class="cs-panel p-3 p-md-4 mb-4">
+    <form method="GET" action="{% url 'student:my_courses' %}" class="row g-3 align-items-end">
+        <div class="col-md-6">
+            <label for="myCoursesSearch" class="form-label small fw-bold text-uppercase mb-1" style="color: var(--cs-text-muted); font-size: 0.72rem; letter-spacing: 0.06em;">Search Enrolled Courses</label>
+            <input id="myCoursesSearch" type="text" name="q" value="{{ search_query }}" class="form-control" placeholder="Search by course title or keyword...">
+        </div>
+        <div class="col-md-4">
+            <label for="myCoursesCategory" class="form-label small fw-bold text-uppercase mb-1" style="color: var(--cs-text-muted); font-size: 0.72rem; letter-spacing: 0.06em;">Category</label>
+            <select id="myCoursesCategory" name="category" class="form-select">
+                <option value="">All Categories</option>
+                {% for cat in categories %}
+                <option value="{{ cat }}" {% if selected_category|lower == cat|lower %}selected{% endif %}>{{ cat }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2 d-flex gap-2">
+            <button type="submit" class="glass-btn-primary w-100 py-2">Filter</button>
+            {% if search_query or selected_category %}
+            <a href="{% url 'student:my_courses' %}" class="glass-pill-btn py-2 px-3" title="Reset filters"><i class="bi bi-x-lg"></i></a>
+            {% endif %}
+        </div>
+    </form>
+</div>
+
+{% if enrollments %}
+<div class="row row-cols-1 row-cols-md-2 g-4">
+    {% for enrollment in enrollments %}
+    <div class="col">
+        <div class="cs-panel p-4 h-100 d-flex flex-column justify-content-between">
+            <div>
+                <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                    <span class="badge" style="background: rgba(16, 185, 129, 0.12); color: #10B981;">{{ enrollment.course.category }}</span>
+                    <span class="badge bg-success bg-opacity-10 text-success">{{ enrollment.status }}</span>
+                </div>
+                <h5 class="fw-bold mb-2" style="color: var(--cs-text-title);">{{ enrollment.course.course_title }}</h5>
+                <p class="small mb-3" style="color: var(--cs-text-muted);">{{ enrollment.course.description|truncatewords:24 }}</p>
+                <div class="d-flex flex-wrap gap-3 small mb-3" style="color: var(--cs-text-muted);">
+                    {% if enrollment.course.instructor %}
+                    <span><i class="bi bi-person-video3 me-1"></i>{{ enrollment.course.instructor.user.get_full_name|default:enrollment.course.instructor.user.username }}</span>
+                    {% endif %}
+                    <span><i class="bi bi-collection-play me-1"></i>{{ enrollment.contents_count }} material{{ enrollment.contents_count|pluralize }}</span>
+                    {% if enrollment.course.duration %}
+                    <span><i class="bi bi-clock me-1"></i>{{ enrollment.course.duration }}</span>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3" style="border-top: 1px solid var(--cs-border-light);">
+                <span class="small" style="color: var(--cs-text-muted);">Enrolled {{ enrollment.enrolled_at|date:"M d, Y" }}</span>
+                <a href="{% url 'student:course_detail' enrollment.course.id %}" class="glass-btn-primary py-2 px-3 small">
+                    <i class="bi bi-play-circle-fill me-1"></i> Continue Learning
+                </a>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="cs-panel p-5 text-center">
+    <div class="mb-3" style="font-size: 2.25rem; color: var(--cs-text-dim);"><i class="bi bi-mortarboard"></i></div>
+    <h5 class="fw-bold mb-2" style="color: var(--cs-text-title);">No Enrolled Courses Found</h5>
+    <p class="small mb-4" style="color: var(--cs-text-muted);">
+        {% if search_query or selected_category %}
+        No courses matched your current filter. Try clearing the search filter or explore new courses.
+        {% else %}
+        You are not enrolled in any courses yet. Browse our catalog to find your next course!
+        {% endif %}
+    </p>
+    <a href="{% url 'student:course_list' %}" class="glass-btn-primary py-2 px-4">
+        <i class="bi bi-compass me-1"></i> Explore Course Catalog
+    </a>
+</div>
+{% endif %}
+{% endblock %}

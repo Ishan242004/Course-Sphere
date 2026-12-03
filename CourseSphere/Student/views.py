@@ -1,3 +1,4 @@
+from functools import wraps
 import json
 import uuid
 from decimal import Decimal, InvalidOperation
@@ -13,10 +14,11 @@ from django.contrib.auth.models import User
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, Q, Sum
 from .forms import (
     StudentRegisterForm, StudentLoginForm,
     ForgotPasswordEmailForm, OTPVerifyForm, ResetPasswordForm,
+    StudentProfileForm,
 )
 from .models import Student, Cart, Order, OrderItem, Enrollment
 from .cart_utils import VALID_COUPONS, calculate_cart_summary, normalize_coupon
@@ -33,6 +35,44 @@ from Instructor.course_materials import (
 )
 from Instructor.models import Course, CourseContent
 from CourseSphere.otp_service import send_otp, verify_otp, clear_otp_session
+
+
+def student_required(view_func):
+    """Allow access strictly to authenticated users holding a Student profile."""
+    @login_required(login_url='student:student_login')
+    @wraps(view_func)
+    def _wrapped(request, *args, **kwargs):
+        if not hasattr(request.user, 'student_profile'):
+            messages.error(request, "Access denied. Only registered students can access this area.")
+            return redirect('student:student_login')
+        return view_func(request, *args, **kwargs)
+    return _wrapped
+
+
+def _get_student_learning_metrics(student: Student) -> dict:
+    """Compute real enrollment, material, and spending metrics for a student."""
+    enrollments = (
+        Enrollment.objects.filter(
+            student=student,
+            status__in=Enrollment.ACTIVE_STATUSES,
+        )
+        .select_related('course', 'course__instructor__user', 'order')
+        .annotate(contents_count=Count('course__contents', distinct=True))
+        .order_by('-enrolled_at')
+    )
+    enrolled_course_ids = list(enrollments.values_list('course_id', flat=True))
+    total_materials = CourseContent.objects.filter(course_id__in=enrolled_course_ids).count()
+    paid_orders = Order.objects.filter(student=student, status='PAID')
+    total_spent = paid_orders.aggregate(total=Sum('total_amount'))['total'] or Decimal('0.00')
+    return {
+        'enrollments': enrollments,
+        'enrolled_course_ids': enrolled_course_ids,
+        'enrolled_courses': len(enrolled_course_ids),
+        'total_materials': total_materials,
+        'paid_orders': paid_orders,
+        'paid_orders_count': paid_orders.count(),
+        'total_spent': total_spent,
+    }
 
 
 def student_register(request):
@@ -103,24 +143,159 @@ def student_logout(request):
     return redirect('student:student_login')
 
 
-@login_required(login_url='student:student_login')
+@student_required
 def student_dashboard(request):
-    if not hasattr(request.user, 'student_profile'):
-        messages.error(request, "Access denied. Only registered students can access this area.")
-        return redirect('student:student_login')
-
     student = request.user.student_profile
-    enrollments = Enrollment.objects.filter(
-        student=student,
-        status__in=Enrollment.ACTIVE_STATUSES,
-    ).select_related('course', 'course__instructor__user')
-    orders = Order.objects.filter(student=student, status='PAID').prefetch_related('items')[:5]
+    metrics = _get_student_learning_metrics(student)
+    enrollments = metrics['enrollments']
+    enrolled_count = metrics['enrolled_courses']
     cart_summary = _get_cart_summary_for_student(request, student)
+    orders = metrics['paid_orders'].prefetch_related('items')[:5]
+
+    category_stats = []
+    if enrolled_count:
+        raw_categories = (
+            enrollments.values('course__category')
+            .annotate(course_count=Count('id'))
+            .order_by('-course_count', 'course__category')
+        )
+        for row in raw_categories:
+            count = row['course_count']
+            category_stats.append({
+                'category': row['course__category'],
+                'course_count': count,
+                'percent': round((count / enrolled_count) * 100),
+            })
+
+    recommended_courses = (
+        Course.objects.filter(status='Published')
+        .exclude(id__in=metrics['enrolled_course_ids'])
+        .select_related('instructor__user')
+        .annotate(contents_count=Count('contents', distinct=True))
+        .order_by('-created_date')[:4]
+    )
+    catalog_categories = list(
+        Course.objects.filter(status='Published')
+        .values_list('category', flat=True)
+        .distinct()
+        .order_by('category')[:6]
+    )
+
     return render(request, 'Student/dashboard.html', {
         'student': student,
         'enrollments': enrollments,
         'orders': orders,
         'cart_summary': cart_summary,
+        'stats': {
+            'enrolled_courses': enrolled_count,
+            'total_materials': metrics['total_materials'],
+            'paid_orders': metrics['paid_orders_count'],
+            'total_spent': metrics['total_spent'],
+            'cart_count': cart_summary['item_count'],
+        },
+        'profile_completion': student.profile_completion,
+        'category_stats': category_stats,
+        'recommended_courses': recommended_courses,
+        'catalog_categories': catalog_categories,
+    })
+
+
+@student_required
+def student_my_courses(request):
+    """Display the logged-in student's enrolled courses with search and category filtering."""
+    student = request.user.student_profile
+    enrollments = (
+        Enrollment.objects.filter(
+            student=student,
+            status__in=Enrollment.ACTIVE_STATUSES,
+        )
+        .select_related('course', 'course__instructor__user', 'order')
+        .annotate(contents_count=Count('course__contents', distinct=True))
+        .order_by('-enrolled_at')
+    )
+
+    search_query = request.GET.get('q', '').strip()
+    selected_category = request.GET.get('category', '').strip()
+
+    enrolled_categories = list(
+        enrollments.values_list('course__category', flat=True).distinct().order_by('course__category')
+    )
+    if search_query:
+        enrollments = enrollments.filter(
+            Q(course__course_title__icontains=search_query) |
+            Q(course__category__icontains=search_query) |
+            Q(course__description__icontains=search_query)
+        )
+    if selected_category:
+        enrollments = enrollments.filter(course__category__iexact=selected_category)
+
+    return render(request, 'Student/my_courses.html', {
+        'student': student,
+        'enrollments': enrollments,
+        'categories': enrolled_categories,
+        'search_query': search_query,
+        'selected_category': selected_category,
+    })
+
+
+@student_required
+def student_order_history(request):
+    """Display all course payment orders and receipts belonging to the logged-in student."""
+    student = request.user.student_profile
+    orders_qs = Order.objects.filter(student=student).prefetch_related('items__course').order_by('-created_at')
+    selected_status = request.GET.get('status', '').strip().upper()
+    if selected_status in {'PAID', 'PENDING', 'FAILED'}:
+        orders = orders_qs.filter(status=selected_status)
+    else:
+        orders = orders_qs
+        selected_status = ''
+
+    paid_qs = orders_qs.filter(status='PAID')
+    return render(request, 'Student/order_history.html', {
+        'student': student,
+        'orders': orders,
+        'selected_status': selected_status,
+        'total_orders': orders_qs.count(),
+        'paid_orders_count': paid_qs.count(),
+        'total_spent': paid_qs.aggregate(total=Sum('total_amount'))['total'] or Decimal('0.00'),
+    })
+
+
+@student_required
+def student_profile(request):
+    """Display the logged-in student's own profile details and learning summary."""
+    student = request.user.student_profile
+    metrics = _get_student_learning_metrics(student)
+    return render(request, 'Student/profile.html', {
+        'student': student,
+        'profile_completion': student.profile_completion,
+        'stats': {
+            'enrolled_courses': metrics['enrolled_courses'],
+            'total_materials': metrics['total_materials'],
+            'paid_orders': metrics['paid_orders_count'],
+            'total_spent': metrics['total_spent'],
+        },
+    })
+
+
+@student_required
+def student_edit_profile(request):
+    """Edit only the logged-in student's own User and Student profile details."""
+    student = request.user.student_profile
+    if request.method == 'POST':
+        form = StudentProfileForm(request.POST, request.FILES, student=student)
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Your student profile has been updated successfully.")
+            return redirect('student:student_profile')
+        messages.error(request, "Please correct the errors in your profile form.")
+    else:
+        form = StudentProfileForm(student=student)
+
+    return render(request, 'Student/edit_profile.html', {
+        'student': student,
+        'form': form,
+        'profile_completion': student.profile_completion,
     })
 
 

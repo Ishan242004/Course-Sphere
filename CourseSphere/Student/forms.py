@@ -1,6 +1,10 @@
+from datetime import date
+import os
 from django import forms
 from django.contrib.auth.models import User
 from django.contrib.auth import authenticate
+from django.db import transaction
+from django.utils import timezone
 from CourseSphere.auth_utils import authenticate_portal_user
 from .models import Student
 
@@ -270,3 +274,285 @@ class StudentLoginForm(forms.Form):
             cleaned_data['user'] = user
 
         return cleaned_data
+
+
+class StudentProfileForm(forms.Form):
+    """Profile update form for the authenticated Student (updates User + Student atomically)."""
+
+    MAX_PHOTO_BYTES = 5 * 1024 * 1024
+    ALLOWED_PHOTO_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.webp', '.gif'}
+
+    first_name = forms.CharField(
+        max_length=50,
+        required=True,
+        error_messages={'required': 'First name is required.'},
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'placeholder': 'Enter first name',
+            'autocomplete': 'given-name',
+        }),
+    )
+    last_name = forms.CharField(
+        max_length=50,
+        required=True,
+        error_messages={'required': 'Last name is required.'},
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'placeholder': 'Enter last name',
+            'autocomplete': 'family-name',
+        }),
+    )
+    email = forms.EmailField(
+        required=True,
+        error_messages={'required': 'Email address is required.'},
+        widget=forms.EmailInput(attrs={
+            'class': 'form-control',
+            'placeholder': 'student@example.com',
+            'autocomplete': 'email',
+        }),
+    )
+    roll_number = forms.CharField(
+        max_length=50,
+        required=False,
+        label='Student ID / Roll Number',
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'placeholder': 'e.g. STU-2026-001',
+        }),
+    )
+    phone = forms.CharField(
+        max_length=10,
+        min_length=10,
+        required=True,
+        error_messages={
+            'required': 'Phone number is required.',
+            'min_length': 'Phone number must be exactly 10 digits.',
+            'max_length': 'Phone number must be exactly 10 digits.',
+        },
+        widget=forms.TextInput(attrs={
+            'class': 'form-control phone-input',
+            'placeholder': '10-digit mobile number',
+            'maxlength': '10',
+            'minlength': '10',
+            'pattern': '[0-9]{10}',
+            'inputmode': 'numeric',
+            'autocomplete': 'tel-national',
+            'oninput': "this.value = this.value.replace(/[^0-9]/g, '').slice(0, 10);",
+        }),
+    )
+    date_of_birth = forms.DateField(
+        required=False,
+        input_formats=['%Y-%m-%d'],
+        widget=forms.DateInput(attrs={
+            'type': 'date',
+            'class': 'form-control',
+            'autocomplete': 'bday',
+            'min': '1920-01-01',
+        }),
+    )
+    address = forms.CharField(
+        max_length=500,
+        required=False,
+        widget=forms.Textarea(attrs={
+            'class': 'form-control',
+            'rows': 2,
+            'placeholder': 'Street address, apartment/house number, locality',
+            'autocomplete': 'street-address',
+        }),
+    )
+    city = forms.CharField(
+        max_length=100,
+        required=False,
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'placeholder': 'e.g. Bengaluru',
+            'autocomplete': 'address-level2',
+        }),
+    )
+    state = forms.CharField(
+        max_length=100,
+        required=False,
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'placeholder': 'e.g. Karnataka',
+            'autocomplete': 'address-level1',
+        }),
+    )
+    pincode = forms.CharField(
+        max_length=12,
+        required=False,
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'placeholder': 'e.g. 560001',
+            'autocomplete': 'postal-code',
+        }),
+    )
+    education = forms.CharField(
+        max_length=150,
+        required=False,
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'placeholder': 'e.g. B.Tech Computer Science, Final Year',
+        }),
+    )
+    bio = forms.CharField(
+        max_length=1000,
+        required=False,
+        widget=forms.Textarea(attrs={
+            'class': 'form-control',
+            'rows': 4,
+            'placeholder': 'Share your learning goals, background, and topics you want to master...',
+        }),
+    )
+    profile_photo = forms.ImageField(
+        required=False,
+        widget=forms.FileInput(attrs={
+            'class': 'form-control',
+            'accept': 'image/jpeg,image/png,image/webp,image/gif',
+        }),
+    )
+    remove_photo = forms.BooleanField(
+        required=False,
+        widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+    )
+
+    def __init__(self, *args, student=None, **kwargs):
+        self.student = student
+        if student and 'initial' not in kwargs:
+            kwargs['initial'] = {
+                'first_name': student.user.first_name,
+                'last_name': student.user.last_name,
+                'email': student.user.email,
+                'roll_number': student.roll_number or student.student_id,
+                'phone': student.phone or '',
+                'date_of_birth': student.date_of_birth,
+                'address': student.address or '',
+                'city': student.city or '',
+                'state': student.state or '',
+                'pincode': student.pincode or '',
+                'education': student.education or '',
+                'bio': student.bio or '',
+            }
+        super().__init__(*args, **kwargs)
+        self.fields['date_of_birth'].widget.attrs['max'] = timezone.localdate().isoformat()
+
+    def clean_first_name(self):
+        value = self.cleaned_data.get('first_name', '').strip()
+        if not value:
+            raise forms.ValidationError("First name is required.")
+        return value
+
+    def clean_last_name(self):
+        value = self.cleaned_data.get('last_name', '').strip()
+        if not value:
+            raise forms.ValidationError("Last name is required.")
+        return value
+
+    def clean_email(self):
+        email = self.cleaned_data.get('email', '').strip().lower()
+        if not email:
+            raise forms.ValidationError("Email address is required.")
+        qs = User.objects.filter(email__iexact=email)
+        if self.student:
+            qs = qs.exclude(pk=self.student.user_id)
+        if qs.exists():
+            raise forms.ValidationError("Another account already uses this email address.")
+        return email
+
+    def clean_roll_number(self):
+        if 'roll_number' not in self.data and self.student:
+            return (self.student.roll_number or self.student.student_id or '').strip()
+
+        roll_number = self.cleaned_data.get('roll_number', '').strip()
+        if not roll_number:
+            raise forms.ValidationError("Student ID / Roll Number is required.")
+        if len(roll_number) < 3:
+            raise forms.ValidationError("Student ID / Roll Number must be at least 3 characters long.")
+        qs = Student.objects.filter(roll_number__iexact=roll_number)
+        if self.student:
+            qs = qs.exclude(pk=self.student.pk)
+        if qs.exists():
+            raise forms.ValidationError("This Student ID / Roll Number is already assigned to another student.")
+        return roll_number
+
+    def clean_phone(self):
+        phone = self.cleaned_data.get('phone', '').strip()
+        if not phone:
+            raise forms.ValidationError("Phone number is required.")
+        if not phone.isdigit():
+            raise forms.ValidationError("Phone number must contain digits only.")
+        if len(phone) != 10:
+            raise forms.ValidationError("Phone number must be exactly 10 digits.")
+        qs = Student.objects.filter(phone=phone)
+        if self.student:
+            qs = qs.exclude(pk=self.student.pk)
+        if qs.exists():
+            raise forms.ValidationError("This phone number is already registered to another student.")
+        return phone
+
+    def clean_date_of_birth(self):
+        dob = self.cleaned_data.get('date_of_birth')
+        if not dob:
+            return None
+        today = timezone.localdate()
+        if dob > today:
+            raise forms.ValidationError("Date of birth cannot be in the future.")
+        if dob < date(1920, 1, 1):
+            raise forms.ValidationError("Please enter a valid date of birth after 1920.")
+        age = today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day))
+        if age < 5:
+            raise forms.ValidationError("Student must be at least 5 years old.")
+        return dob
+
+    def clean_pincode(self):
+        pincode = self.cleaned_data.get('pincode', '').strip()
+        if not pincode:
+            return ''
+        if len(pincode) < 4 or len(pincode) > 12 or not all(ch.isalnum() or ch in ' -' for ch in pincode):
+            raise forms.ValidationError("Enter a valid 4 to 12 character PIN / postal code.")
+        return pincode
+
+    def clean_profile_photo(self):
+        photo = self.cleaned_data.get('profile_photo')
+        if not photo:
+            return None
+        ext = os.path.splitext(photo.name or '')[1].lower()
+        if ext not in self.ALLOWED_PHOTO_EXTENSIONS:
+            raise forms.ValidationError("Only JPG, JPEG, PNG, WEBP, and GIF image files are allowed.")
+        if photo.size > self.MAX_PHOTO_BYTES:
+            raise forms.ValidationError("Profile photo size cannot exceed 5 MB.")
+        return photo
+
+    def save(self) -> Student:
+        if self.student is None:
+            raise ValueError("Student instance is required to save profile.")
+
+        with transaction.atomic():
+            user = self.student.user
+            user.first_name = self.cleaned_data['first_name']
+            user.last_name = self.cleaned_data['last_name']
+            user.email = self.cleaned_data['email']
+            user.save(update_fields=['first_name', 'last_name', 'email'])
+
+            student = self.student
+            student.roll_number = self.cleaned_data['roll_number']
+            student.phone = self.cleaned_data['phone']
+            student.date_of_birth = self.cleaned_data.get('date_of_birth')
+            student.address = self.cleaned_data.get('address', '').strip()
+            student.city = self.cleaned_data.get('city', '').strip()
+            student.state = self.cleaned_data.get('state', '').strip()
+            student.pincode = self.cleaned_data.get('pincode', '').strip()
+            student.education = self.cleaned_data.get('education', '').strip()
+            student.bio = self.cleaned_data.get('bio', '').strip()
+
+            uploaded_photo = self.cleaned_data.get('profile_photo')
+            if uploaded_photo:
+                if student.profile_photo:
+                    student.profile_photo.delete(save=False)
+                student.profile_photo = uploaded_photo
+            elif self.cleaned_data.get('remove_photo') and student.profile_photo:
+                student.profile_photo.delete(save=False)
+                student.profile_photo = None
+
+            student.save()
+            return student

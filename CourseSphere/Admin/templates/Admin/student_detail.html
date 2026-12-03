@@ -85,6 +85,11 @@
                 <div class="d-flex justify-content-between py-1"><span style="color: var(--cs-text-muted);">Student ID</span><strong style="color: var(--cs-primary); font-family: var(--font-mono);">#{{ student.id }}</strong></div>
                 <div class="d-flex justify-content-between py-1"><span style="color: var(--cs-text-muted);">Phone Number</span><strong style="color: var(--cs-text-title); font-family: var(--font-mono);">{{ student.phone|default:"—" }}</strong></div>
                 <div class="d-flex justify-content-between py-1"><span style="color: var(--cs-text-muted);">Roll Number</span><strong style="color: var(--cs-text-title); font-family: var(--font-mono);">{{ student.roll_number|default:"—" }}</strong></div>
+                <div class="d-flex justify-content-between py-1"><span style="color: var(--cs-text-muted);">Date of Birth</span><strong style="color: var(--cs-text-title);">{% if student.date_of_birth %}{{ student.date_of_birth|date:"M d, Y" }}{% else %}—{% endif %}</strong></div>
+                <div class="d-flex justify-content-between gap-2 py-1"><span style="color: var(--cs-text-muted);">Address</span><strong class="text-end" style="color: var(--cs-text-title);">{{ student.full_address|default:"—" }}</strong></div>
+                {% if student.education %}
+                <div class="d-flex justify-content-between gap-2 py-1"><span style="color: var(--cs-text-muted);">Education</span><strong class="text-end" style="color: var(--cs-text-title);">{{ student.education }}</strong></div>
+                {% endif %}
                 <div class="d-flex justify-content-between py-1"><span style="color: var(--cs-text-muted);">Registration Date</span><strong style="color: var(--cs-text-title);">{{ student.created_at|date:"M d, Y" }}</strong></div>
                 <div class="d-flex justify-content-between py-1"><span style="color: var(--cs-text-muted);">Enrolled Courses</span><strong style="color: var(--cs-primary); font-family: var(--font-mono);">{{ enrollments.count }}</strong></div>
                 <div class="d-flex justify-content-between py-1"><span style="color: var(--cs-text-muted);">Total Orders</span><strong style="color: #10B981; font-family: var(--font-mono);">{{ orders.count }}</strong></div>
