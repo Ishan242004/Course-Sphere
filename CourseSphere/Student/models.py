@@ -4,12 +4,12 @@ import os
 import uuid
 from PIL import Image, UnidentifiedImageError
 from django.core.exceptions import ValidationError
-from django.core.validators import FileExtensionValidator
+from django.core.validators import FileExtensionValidator, MinLengthValidator
 from django.db import models
 from django.db.models import Q
 from django.contrib.auth.models import User
 from django.utils import timezone
-from Instructor.models import Course
+from Instructor.models import Course, Instructor
 
 
 MAX_PROFILE_PHOTO_BYTES = 2 * 1024 * 1024  # 2 MB
@@ -279,3 +279,65 @@ class Enrollment(models.Model):
 
     def __str__(self):
         return f"{self.student.user.username} -> {self.course.course_title} ({self.status})"
+
+
+class InstructorMessage(models.Model):
+    """Message sent by an authenticated student to an instructor (optionally about a course)."""
+
+    student = models.ForeignKey(
+        Student,
+        on_delete=models.CASCADE,
+        related_name='sent_messages',
+        verbose_name='Student',
+    )
+    instructor = models.ForeignKey(
+        Instructor,
+        on_delete=models.CASCADE,
+        related_name='received_messages',
+        verbose_name='Instructor',
+    )
+    course = models.ForeignKey(
+        Course,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='instructor_messages',
+        verbose_name='Course',
+    )
+    subject = models.CharField(
+        max_length=200,
+        validators=[MinLengthValidator(3, message="Subject must be at least 3 characters long.")],
+        verbose_name='Subject',
+    )
+    message = models.TextField(
+        max_length=2000,
+        validators=[MinLengthValidator(10, message="Message must be at least 10 characters long.")],
+        verbose_name='Message',
+    )
+    submitted_at = models.DateTimeField(auto_now_add=True, verbose_name='Submitted At')
+
+    class Meta:
+        ordering = ['-submitted_at', '-id']
+        verbose_name = 'Instructor Message'
+        verbose_name_plural = 'Instructor Messages'
+
+    def clean(self):
+        super().clean()
+        if self.subject is not None and not self.subject.strip():
+            raise ValidationError({'subject': 'Subject cannot be empty or just whitespace.'})
+        if self.message is not None and not self.message.strip():
+            raise ValidationError({'message': 'Message cannot be empty or just whitespace.'})
+        if (
+            self.course_id
+            and self.instructor_id
+            and self.course
+            and self.course.instructor_id
+            and self.course.instructor_id != self.instructor_id
+        ):
+            raise ValidationError({
+                'course': 'The selected course does not belong to the chosen instructor.',
+            })
+
+    def __str__(self):
+        course_label = f" [{self.course.course_title}]" if self.course else ""
+        return f"{self.student.user.username} -> {self.instructor.user.username}{course_label}: {self.subject}"

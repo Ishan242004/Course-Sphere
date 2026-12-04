@@ -4,11 +4,14 @@ from django import forms
 from django.contrib.auth.models import User
 from django.contrib.auth import authenticate
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from CourseSphere.auth_utils import authenticate_portal_user
+from Instructor.models import Course, Instructor
 from .models import (
     ALLOWED_PROFILE_PHOTO_EXTENSIONS,
     MAX_PROFILE_PHOTO_BYTES,
+    InstructorMessage,
     Student,
     validate_student_profile_photo_file,
 )
@@ -563,3 +566,133 @@ class StudentProfileForm(forms.Form):
                 old_photo_storage.delete(old_photo_name)
 
             return student
+
+
+class _InstructorModelChoiceField(forms.ModelChoiceField):
+    def label_from_instance(self, obj):
+        name = obj.user.get_full_name() or obj.user.username
+        return f"{name} — {obj.specialization}" if obj.specialization else name
+
+
+class _CourseModelChoiceField(forms.ModelChoiceField):
+    def label_from_instance(self, obj):
+        return f"{obj.course_title} ({obj.category})"
+
+
+class ContactInstructorForm(forms.ModelForm):
+    """Form allowing authenticated students to contact instructors (optionally tied to a course)."""
+
+    instructor = _InstructorModelChoiceField(
+        queryset=Instructor.objects.none(),
+        required=True,
+        empty_label='Select an Instructor',
+        error_messages={'required': 'Please select an instructor to contact.'},
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
+    course = _CourseModelChoiceField(
+        queryset=Course.objects.none(),
+        required=False,
+        empty_label='General Inquiry (No specific course)',
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
+    subject = forms.CharField(
+        min_length=3,
+        max_length=200,
+        required=True,
+        error_messages={
+            'required': 'Subject is required.',
+            'min_length': 'Subject must be at least 3 characters long.',
+            'max_length': 'Subject cannot exceed 200 characters.',
+        },
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'placeholder': 'e.g. Clarification on Lesson 3 assignments',
+        }),
+    )
+    message = forms.CharField(
+        min_length=10,
+        max_length=2000,
+        required=True,
+        error_messages={
+            'required': 'Message is required.',
+            'min_length': 'Message must be at least 10 characters long.',
+            'max_length': 'Message cannot exceed 2000 characters.',
+        },
+        widget=forms.Textarea(attrs={
+            'class': 'form-control',
+            'rows': 5,
+            'placeholder': 'Write your question or inquiry for the instructor...',
+        }),
+    )
+
+    class Meta:
+        model = InstructorMessage
+        fields = ['instructor', 'course', 'subject', 'message']
+
+    def __init__(
+        self,
+        *args,
+        student=None,
+        preselected_course=None,
+        preselected_instructor=None,
+        **kwargs,
+    ):
+        self.student = student
+        initial = dict(kwargs.pop('initial', {}) or {})
+
+        if preselected_course is not None:
+            initial.setdefault('course', preselected_course.pk)
+            if preselected_course.instructor and preselected_course.instructor.user.is_active:
+                initial.setdefault('instructor', preselected_course.instructor_id)
+        elif preselected_instructor is not None and preselected_instructor.user.is_active:
+            initial.setdefault('instructor', preselected_instructor.pk)
+
+        kwargs['initial'] = initial
+        super().__init__(*args, **kwargs)
+
+        self.fields['instructor'].queryset = (
+            Instructor.objects.filter(user__is_active=True)
+            .select_related('user')
+            .order_by('user__first_name', 'user__username')
+        )
+        course_filter = Q(status='Published')
+        if preselected_course is not None:
+            course_filter |= Q(pk=preselected_course.pk)
+        self.fields['course'].queryset = (
+            Course.objects.filter(course_filter)
+            .select_related('instructor__user')
+            .order_by('course_title')
+        )
+
+    def clean_subject(self):
+        subject = self.cleaned_data.get('subject', '').strip()
+        if len(subject) < 3:
+            raise forms.ValidationError("Subject must be at least 3 characters long.")
+        return subject
+
+    def clean_message(self):
+        message = self.cleaned_data.get('message', '').strip()
+        if len(message) < 10:
+            raise forms.ValidationError("Message must be at least 10 characters long.")
+        return message
+
+    def clean(self):
+        cleaned_data = super().clean()
+        instructor = cleaned_data.get('instructor')
+        course = cleaned_data.get('course')
+        if instructor and course and course.instructor_id and course.instructor_id != instructor.id:
+            self.add_error(
+                'course',
+                "The selected course does not belong to the chosen instructor.",
+            )
+        return cleaned_data
+
+    def save(self, commit=True, student=None):
+        owner = student or self.student
+        if owner is None:
+            raise ValueError("Authenticated student profile is required to submit a message.")
+        instance = super().save(commit=False)
+        instance.student = owner
+        if commit:
+            instance.save()
+        return instance

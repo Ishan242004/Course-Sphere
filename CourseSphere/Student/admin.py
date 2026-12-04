@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.db.models import Count, Q
 from CourseSphere.admin_mixins import BaseUserProfileAdmin, OrderCourseCategoryFilter
-from .models import Student, Cart, Order, OrderItem, Enrollment
+from .models import Student, Cart, Order, OrderItem, Enrollment, InstructorMessage
 
 
 @admin.register(Student)
@@ -114,3 +114,25 @@ class EnrollmentAdmin(admin.ModelAdmin):
     @admin.display(ordering='course__category', description="Category")
     def course_category(self, obj):
         return obj.course.category
+
+
+@admin.register(InstructorMessage)
+class InstructorMessageAdmin(admin.ModelAdmin):
+    list_display = ('student', 'instructor', 'course', 'subject', 'submitted_at')
+    list_filter = ('submitted_at', 'instructor', 'course__category')
+    search_fields = (
+        'student__user__username',
+        'student__user__first_name',
+        'student__user__last_name',
+        'student__user__email',
+        'instructor__user__username',
+        'instructor__user__first_name',
+        'instructor__user__last_name',
+        'instructor__user__email',
+        'course__course_title',
+        'subject',
+        'message',
+    )
+    ordering = ('-submitted_at', '-id')
+    list_select_related = ('student__user', 'instructor__user', 'course')
+    readonly_fields = ('submitted_at',)

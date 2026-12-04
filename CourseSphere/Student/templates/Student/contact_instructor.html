@@ -1,0 +1,215 @@
+{% extends 'Student/student_base.html' %}
+
+{% block title %}Contact Instructor — CourseSphere{% endblock %}
+
+{% block student_content %}
+<!-- Header Panel -->
+<div class="cs-panel p-4 mb-4">
+    <nav aria-label="breadcrumb" class="mb-2">
+        <ol class="breadcrumb glass-breadcrumb mb-0 align-items-center">
+            <li class="breadcrumb-item"><a href="{% url 'home' %}"><i class="bi bi-house-door-fill me-1"></i> Home</a></li>
+            <li class="breadcrumb-item"><a href="{% url 'student:student_dashboard' %}">Dashboard</a></li>
+            {% if preselected_course %}
+            <li class="breadcrumb-item"><a href="{% url 'student:course_detail' preselected_course.id %}">{{ preselected_course.course_title|truncatechars:32 }}</a></li>
+            {% endif %}
+            <li class="breadcrumb-item active" aria-current="page">Contact Instructor</li>
+        </ol>
+    </nav>
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div>
+            <h1 class="display-6 fw-extrabold mb-1" style="color: var(--cs-text-title);">Contact Instructor</h1>
+            <p class="mb-0" style="color: var(--cs-text-muted);">
+                Send questions, course feedback, or learning inquiries directly to an instructor from your verified student account.
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            {% if preselected_course %}
+            <a href="{% url 'student:course_detail' preselected_course.id %}" class="glass-pill-btn d-inline-flex align-items-center gap-2 py-2 px-3">
+                <i class="bi bi-arrow-left"></i> Back to Course
+            </a>
+            {% else %}
+            <a href="{% url 'student:student_dashboard' %}" class="glass-pill-btn d-inline-flex align-items-center gap-2 py-2 px-3">
+                <i class="bi bi-arrow-left"></i> Back to Dashboard
+            </a>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 align-items-start">
+    <!-- Left Column: Contact Form -->
+    <div class="col-lg-7">
+        <div class="cs-panel p-4 p-md-5">
+            <!-- Authenticated Sender Identity Banner -->
+            <div class="glass-inner-card p-3 mb-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div class="d-flex align-items-center gap-2 small">
+                    <i class="bi bi-shield-check fs-5" style="color: #10B981;"></i>
+                    <span style="color: var(--cs-text-muted);">Sending as</span>
+                    <strong style="color: var(--cs-text-title);">{{ student.user.get_full_name|default:student.user.username }}</strong>
+                    <span style="color: var(--cs-text-muted); font-family: var(--font-mono);">({{ student.student_id }})</span>
+                </div>
+                <span class="badge bg-success bg-opacity-10 text-success" style="font-family: var(--font-mono);">Verified Student</span>
+            </div>
+
+            {% if preselected_course %}
+            <div class="alert alert-info glass-alert d-flex align-items-start gap-3 mb-4" role="status">
+                <i class="bi bi-journal-bookmark-fill fs-5 text-primary flex-shrink-0 mt-1"></i>
+                <div class="small">
+                    <div class="fw-bold" style="color: var(--cs-text-title);">Course Selected: {{ preselected_course.course_title }}</div>
+                    <div style="color: var(--cs-text-body);">
+                        {% if preselected_course.instructor and preselected_course.instructor.user.is_active %}
+                        Instructor <strong>{{ preselected_course.instructor.user.get_full_name|default:preselected_course.instructor.user.username }}</strong> has been automatically selected below.
+                        {% else %}
+                        Select an active instructor below for your inquiry regarding this course.
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+
+            <form method="POST" novalidate>
+                {% csrf_token %}
+
+                {% if form.non_field_errors %}
+                <div class="alert alert-danger glass-alert d-flex align-items-center gap-2 mb-4" role="alert">
+                    <i class="bi bi-exclamation-octagon-fill fs-5 text-danger flex-shrink-0"></i>
+                    <div>
+                        {% for error in form.non_field_errors %}
+                        <div>{{ error }}</div>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+
+                <div class="row g-3">
+                    <div class="col-12">
+                        <label for="{{ form.instructor.id_for_label }}" class="form-label fw-semibold">
+                            Instructor <span class="text-danger">*</span>
+                        </label>
+                        {{ form.instructor }}
+                        {% if form.instructor.errors %}
+                        <div class="text-danger small mt-1" role="alert"><i class="bi bi-exclamation-circle me-1"></i>{{ form.instructor.errors.0 }}</div>
+                        {% else %}
+                        <div class="form-text small" style="color: var(--cs-text-muted);">Choose an active instructor ({{ active_instructors_count }} available).</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="col-12">
+                        <label for="{{ form.course.id_for_label }}" class="form-label fw-semibold">
+                            Related Course <span class="small fw-normal" style="color: var(--cs-text-muted);">(Optional)</span>
+                        </label>
+                        {{ form.course }}
+                        {% if form.course.errors %}
+                        <div class="text-danger small mt-1" role="alert"><i class="bi bi-exclamation-circle me-1"></i>{{ form.course.errors.0 }}</div>
+                        {% else %}
+                        <div class="form-text small" style="color: var(--cs-text-muted);">Leave as General Inquiry or choose a course taught by the selected instructor.</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="col-12">
+                        <label for="{{ form.subject.id_for_label }}" class="form-label fw-semibold">
+                            Subject <span class="text-danger">*</span>
+                        </label>
+                        {{ form.subject }}
+                        {% if form.subject.errors %}
+                        <div class="text-danger small mt-1" role="alert"><i class="bi bi-exclamation-circle me-1"></i>{{ form.subject.errors.0 }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="col-12">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label for="{{ form.message.id_for_label }}" class="form-label fw-semibold mb-0">
+                                Message <span class="text-danger">*</span>
+                            </label>
+                            <span id="messageCharCount" class="small" style="color: var(--cs-text-muted); font-family: var(--font-mono);">0 / 2000</span>
+                        </div>
+                        {{ form.message }}
+                        {% if form.message.errors %}
+                        <div class="text-danger small mt-1" role="alert"><i class="bi bi-exclamation-circle me-1"></i>{{ form.message.errors.0 }}</div>
+                        {% else %}
+                        <div class="form-text small" style="color: var(--cs-text-muted);">Minimum 10 characters. Be clear about module numbers or assignment questions.</div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="d-flex flex-wrap justify-content-end gap-3 pt-4 mt-4" style="border-top: 1px solid var(--cs-border-light);">
+                    {% if preselected_course %}
+                    <a href="{% url 'student:course_detail' preselected_course.id %}" class="glass-pill-btn px-4 py-2 d-inline-flex align-items-center gap-2">
+                        <i class="bi bi-x-circle"></i> Cancel
+                    </a>
+                    {% else %}
+                    <a href="{% url 'student:student_dashboard' %}" class="glass-pill-btn px-4 py-2 d-inline-flex align-items-center gap-2">
+                        <i class="bi bi-x-circle"></i> Cancel
+                    </a>
+                    {% endif %}
+                    <button type="submit" class="glass-btn-primary px-5 py-2 d-inline-flex align-items-center gap-2" style="font-weight: 700;">
+                        <i class="bi bi-send-fill"></i> Send Message
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Right Column: Sent Messages History -->
+    <div class="col-lg-5">
+        <div class="cs-panel p-4">
+            <div class="d-flex justify-content-between align-items-center mb-3 pb-2" style="border-bottom: 1px solid var(--cs-border-light);">
+                <h5 class="fw-bold mb-0" style="color: var(--cs-text-title);">
+                    <i class="bi bi-chat-left-text-fill me-2" style="color: var(--cs-primary);"></i>Your Sent Messages
+                </h5>
+                <span class="badge rounded-pill" style="background: var(--cs-primary-light); color: var(--cs-primary); font-family: var(--font-mono);">
+                    {{ sent_messages|length }}
+                </span>
+            </div>
+
+            {% if sent_messages %}
+            <div class="d-flex flex-column gap-3">
+                {% for msg in sent_messages %}
+                <div class="glass-inner-card p-3">
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                        <h6 class="fw-bold mb-0" style="color: var(--cs-text-title);">{{ msg.subject }}</h6>
+                        <span class="small flex-shrink-0" style="color: var(--cs-text-muted); font-size: 0.72rem; font-family: var(--font-mono);">
+                            {{ msg.submitted_at|date:"M d, Y" }}
+                        </span>
+                    </div>
+                    <div class="small mb-2" style="color: var(--cs-primary);">
+                        <i class="bi bi-person-video3 me-1"></i>To: {{ msg.instructor.user.get_full_name|default:msg.instructor.user.username }}
+                        {% if msg.course %}
+                        <span class="badge ms-1" style="background: rgba(16, 185, 129, 0.12); color: #10B981;">{{ msg.course.course_title|truncatechars:28 }}</span>
+                        {% endif %}
+                    </div>
+                    <p class="small mb-1" style="color: var(--cs-text-body); line-height: 1.55;">{{ msg.message|truncatewords:28 }}</p>
+                    <div class="small" style="color: var(--cs-text-dim); font-size: 0.72rem;">
+                        Submitted {{ msg.submitted_at|date:"M d, Y · h:i A" }}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="text-center py-4">
+                <div class="mb-2" style="font-size: 2rem; color: var(--cs-text-dim);"><i class="bi bi-envelope-paper"></i></div>
+                <p class="small mb-0" style="color: var(--cs-text-muted);">
+                    You haven't sent any messages to instructors yet. Use the form to ask questions or request guidance.
+                </p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const messageField = document.getElementById('{{ form.message.id_for_label }}');
+    const countEl = document.getElementById('messageCharCount');
+    if (messageField && countEl) {
+        const updateCount = function () {
+            countEl.textContent = (messageField.value || '').length + ' / 2000';
+        };
+        updateCount();
+        messageField.addEventListener('input', updateCount);
+    }
+});
+</script>
+{% endblock %}

@@ -18,9 +18,9 @@ from django.db.models import Count, Q, Sum
 from .forms import (
     StudentRegisterForm, StudentLoginForm,
     ForgotPasswordEmailForm, OTPVerifyForm, ResetPasswordForm,
-    StudentProfileForm,
+    StudentProfileForm, ContactInstructorForm,
 )
-from .models import Student, Cart, Order, OrderItem, Enrollment
+from .models import Student, Cart, Order, OrderItem, Enrollment, InstructorMessage
 from .cart_utils import VALID_COUPONS, calculate_cart_summary, normalize_coupon
 from .razorpay_service import (
     RazorpayConfigurationError,
@@ -33,7 +33,7 @@ from Instructor.course_materials import (
     serve_protected_course_content_file,
     user_can_access_course_materials,
 )
-from Instructor.models import Course, CourseContent
+from Instructor.models import Course, CourseContent, Instructor
 from CourseSphere.otp_service import send_otp, verify_otp, clear_otp_session
 
 
@@ -296,6 +296,88 @@ def student_edit_profile(request):
         'student': student,
         'form': form,
         'profile_completion': student.profile_completion,
+    })
+
+
+@student_required
+def contact_instructor(request, course_id=None):
+    """Allow an authenticated student to contact an instructor (with auto-selection from course detail)."""
+    student = request.user.student_profile
+    preselected_course = None
+    preselected_instructor = None
+
+    if course_id is not None:
+        preselected_course = get_object_or_404(
+            Course.objects.select_related('instructor__user'),
+            id=course_id,
+        )
+        if preselected_course.status != 'Published' and not user_can_access_course_materials(request.user, preselected_course):
+            raise Http404("Course not available.")
+    else:
+        raw_course_id = (request.GET.get('course') or '').strip()
+        if raw_course_id.isdigit():
+            candidate_course = Course.objects.select_related('instructor__user').filter(id=int(raw_course_id)).first()
+            if candidate_course and (
+                candidate_course.status == 'Published'
+                or user_can_access_course_materials(request.user, candidate_course)
+            ):
+                preselected_course = candidate_course
+
+        if preselected_course is None:
+            raw_instructor_id = (request.GET.get('instructor') or '').strip()
+            if raw_instructor_id.isdigit():
+                preselected_instructor = (
+                    Instructor.objects.select_related('user')
+                    .filter(id=int(raw_instructor_id), user__is_active=True)
+                    .first()
+                )
+
+    if (
+        request.method == 'GET'
+        and preselected_course is not None
+        and preselected_course.instructor is not None
+        and not preselected_course.instructor.user.is_active
+    ):
+        messages.warning(
+            request,
+            "The assigned instructor for this course is currently inactive. Please select an available instructor.",
+        )
+
+    if request.method == 'POST':
+        form = ContactInstructorForm(
+            request.POST,
+            student=student,
+            preselected_course=preselected_course,
+            preselected_instructor=preselected_instructor,
+        )
+        if form.is_valid():
+            saved_msg = form.save(student=student)
+            instructor_name = saved_msg.instructor.user.get_full_name() or saved_msg.instructor.user.username
+            messages.success(request, f"Your message has been sent to {instructor_name}.")
+            if course_id is not None:
+                return redirect('student:contact_course_instructor', course_id=course_id)
+            if preselected_course is not None:
+                return redirect(f"{reverse('student:contact_instructor')}?course={preselected_course.id}")
+            return redirect('student:contact_instructor')
+        messages.error(request, "Please correct the errors in your message form.")
+    else:
+        form = ContactInstructorForm(
+            student=student,
+            preselected_course=preselected_course,
+            preselected_instructor=preselected_instructor,
+        )
+
+    sent_messages = (
+        InstructorMessage.objects.filter(student=student)
+        .select_related('instructor__user', 'course')[:10]
+    )
+
+    return render(request, 'Student/contact_instructor.html', {
+        'student': student,
+        'form': form,
+        'preselected_course': preselected_course,
+        'sent_messages': sent_messages,
+        'active_instructors_count': Instructor.objects.filter(user__is_active=True).count(),
     })
 
 

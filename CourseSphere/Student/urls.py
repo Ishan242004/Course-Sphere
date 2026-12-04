@@ -11,9 +11,11 @@ urlpatterns = [
     path('my-courses/', views.student_my_courses, name='my_courses'),
     path('profile/', views.student_profile, name='student_profile'),
     path('profile/edit/', views.student_edit_profile, name='student_profile_edit'),
+    path('contact-instructor/', views.contact_instructor, name='contact_instructor'),
     # Courses
     path('courses/', views.course_list, name='course_list'),
     path('courses/<int:course_id>/', views.course_detail, name='course_detail'),
+    path('courses/<int:course_id>/contact/', views.contact_instructor, name='contact_course_instructor'),
     path('content/<int:content_id>/download/', views.download_course_content, name='download_course_content'),
     path('course-list/', views.course_list, name='student_course_list'),
     path('course-detail/<int:course_id>/', views.course_detail, name='student_course_detail'),

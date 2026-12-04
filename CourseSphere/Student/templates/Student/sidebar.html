@@ -63,6 +63,13 @@
                     <span>Explore Catalog</span>
                 </a>
             </li>
+            <li>
+                <a href="{% url 'student:contact_instructor' %}"
+                    class="nav-link {% if url_name == 'contact_instructor' or url_name == 'contact_course_instructor' %}active{% endif %}">
+                    <i class="bi bi-chat-dots-fill"></i>
+                    <span>Contact Instructor</span>
+                </a>
+            </li>
         </ul>
 
         <div class="sidebar-heading">Billing &amp; Orders</div>

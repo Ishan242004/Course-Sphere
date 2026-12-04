@@ -12,8 +12,9 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, Client, override_settings
 from django.urls import reverse
 from django.utils import timezone
+from django.contrib import admin as django_admin
 from django.contrib.auth.models import User
-from Student.models import Student, Cart, Order, OrderItem, Enrollment
+from Student.models import Student, Cart, Order, OrderItem, Enrollment, InstructorMessage
 from Instructor.models import Instructor, Course, CourseContent
 
 
@@ -1225,6 +1226,265 @@ class StudentProfileAndDashboardTests(TestCase):
         self.assertEqual(orders_res.status_code, 200)
         self.assertContains(orders_res, self.paid_order.order_id)
         self.assertContains(orders_res, '₹2358.82')
+
+
+class ContactInstructorTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.contact_url = reverse('student:contact_instructor')
+
+        self.student_user = User.objects.create_user(
+            username='msg_stu_one',
+            email='msg1@student.com',
+            password='StudentPassword123',
+            first_name='Riya',
+            last_name='Sen',
+        )
+        self.student = Student.objects.create(
+            user=self.student_user,
+            phone='9820001001',
+            roll_number='STU-MSG-01',
+        )
+
+        self.other_student_user = User.objects.create_user(
+            username='msg_stu_two',
+            email='msg2@student.com',
+            password='StudentPassword123',
+            first_name='Vikram',
+            last_name='Joshi',
+        )
+        self.other_student = Student.objects.create(
+            user=self.other_student_user,
+            phone='9820002002',
+            roll_number='STU-MSG-02',
+        )
+
+        self.inst_alpha_user = User.objects.create_user(
+            username='inst_alpha_msg',
+            email='alpha@instructor.com',
+            password='InstPassword123',
+            first_name='Elena',
+            last_name='Dutta',
+            is_active=True,
+        )
+        self.inst_alpha = Instructor.objects.create(
+            user=self.inst_alpha_user,
+            specialization='Python & Django',
+        )
+
+        self.inst_beta_user = User.objects.create_user(
+            username='inst_beta_msg',
+            email='beta@instructor.com',
+            password='InstPassword123',
+            first_name='Kabir',
+            last_name='Malhotra',
+            is_active=True,
+        )
+        self.inst_beta = Instructor.objects.create(
+            user=self.inst_beta_user,
+            specialization='Data Science',
+        )
+
+        self.inst_inactive_user = User.objects.create_user(
+            username='inst_inactive_msg',
+            email='inactive@instructor.com',
+            password='InstPassword123',
+            first_name='Former',
+            last_name='Faculty',
+            is_active=False,
+        )
+        self.inst_inactive = Instructor.objects.create(
+            user=self.inst_inactive_user,
+            specialization='Legacy Systems',
+        )
+
+        self.course_alpha = Course.objects.create(
+            course_title='Django Clean Architecture',
+            category='Web Development',
+            price=Decimal('1299.00'),
+            description='Design maintainable Django systems with layered architecture.',
+            duration='6 Weeks',
+            status='Published',
+            instructor=self.inst_alpha,
+        )
+        self.course_beta = Course.objects.create(
+            course_title='Applied Statistical Modeling',
+            category='Data Science',
+            price=Decimal('1599.00'),
+            description='Practical regression, inference, and model evaluation.',
+            duration='8 Weeks',
+            status='Published',
+            instructor=self.inst_beta,
+        )
+        self.course_contact_url = reverse('student:contact_course_instructor', args=[self.course_alpha.id])
+
+    def test_contact_instructor_requires_authenticated_student(self):
+        # Guest redirected to student login for GET and POST
+        for url in (self.contact_url, self.course_contact_url):
+            res = self.client.get(url)
+            self.assertEqual(res.status_code, 302)
+            self.assertIn(reverse('student:student_login'), res['Location'])
+
+        guest_post = self.client.post(self.contact_url, {
+            'instructor': str(self.inst_alpha.id),
+            'subject': 'Guest message',
+            'message': 'Guests should not be able to submit this form.',
+        })
+        self.assertEqual(guest_post.status_code, 302)
+        self.assertIn(reverse('student:student_login'), guest_post['Location'])
+        self.assertEqual(InstructorMessage.objects.count(), 0)
+
+        # Instructor account without student_profile is denied
+        self.client.force_login(self.inst_alpha_user)
+        denied = self.client.get(self.contact_url, follow=True)
+        self.assertRedirects(denied, reverse('student:student_login'))
+        self.assertContains(denied, "Access denied. Only registered students can access this area.")
+
+    def test_course_detail_links_and_autoselects_instructor(self):
+        self.client.force_login(self.student_user)
+
+        detail_res = self.client.get(reverse('student:course_detail', args=[self.course_alpha.id]))
+        self.assertEqual(detail_res.status_code, 200)
+        self.assertContains(detail_res, self.course_contact_url)
+
+        # Course URL route preselects course & instructor automatically
+        res = self.client.get(self.course_contact_url)
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'Student/contact_instructor.html')
+        form = res.context['form']
+        self.assertEqual(form.initial.get('instructor'), self.inst_alpha.id)
+        self.assertEqual(form.initial.get('course'), self.course_alpha.id)
+        self.assertContains(res, 'Elena Dutta')
+        self.assertContains(res, 'Django Clean Architecture')
+
+        # Query-string selection (?course=...) also preselects course & instructor
+        qs_res = self.client.get(f"{self.contact_url}?course={self.course_beta.id}")
+        self.assertEqual(qs_res.status_code, 200)
+        self.assertEqual(qs_res.context['form'].initial.get('instructor'), self.inst_beta.id)
+        self.assertEqual(qs_res.context['form'].initial.get('course'), self.course_beta.id)
+
+    def test_valid_submission_with_and_without_course_stores_database_record(self):
+        self.client.force_login(self.student_user)
+        self.assertTrue(django_admin.site.is_registered(InstructorMessage))
+
+        # 1. Submit general inquiry (no specific course)
+        general_res = self.client.post(
+            self.contact_url,
+            {
+                'instructor': str(self.inst_beta.id),
+                'course': '',
+                'subject': 'Career roadmap in Data Science',
+                'message': 'Could you advise which foundational math course I should complete first?',
+            },
+            follow=True,
+        )
+        self.assertRedirects(general_res, self.contact_url)
+        self.assertContains(general_res, "Your message has been sent to Kabir Malhotra.")
+        self.assertContains(general_res, "Career roadmap in Data Science")
+
+        general_msg = InstructorMessage.objects.get(subject='Career roadmap in Data Science')
+        self.assertEqual(general_msg.student, self.student)
+        self.assertEqual(general_msg.instructor, self.inst_beta)
+        self.assertIsNone(general_msg.course)
+        self.assertIsNotNone(general_msg.submitted_at)
+
+        # 2. Submit course-specific message from course contact route
+        course_res = self.client.post(
+            self.course_contact_url,
+            {
+                'instructor': str(self.inst_alpha.id),
+                'course': str(self.course_alpha.id),
+                'subject': 'Question about Repository Pattern lesson',
+                'message': 'In module 3, should service layers call repositories directly or wrap transactions?',
+            },
+            follow=True,
+        )
+        self.assertRedirects(course_res, self.course_contact_url)
+        self.assertContains(course_res, "Your message has been sent to Elena Dutta.")
+        self.assertContains(course_res, "Question about Repository Pattern lesson")
+
+        course_msg = InstructorMessage.objects.get(subject='Question about Repository Pattern lesson')
+        self.assertEqual(course_msg.student, self.student)
+        self.assertEqual(course_msg.instructor, self.inst_alpha)
+        self.assertEqual(course_msg.course, self.course_alpha)
+        self.assertIsNotNone(course_msg.submitted_at)
+
+    def test_validation_rejects_invalid_mismatch_and_inactive_instructor(self):
+        self.client.force_login(self.student_user)
+
+        # 1. Missing instructor
+        res_no_inst = self.client.post(self.contact_url, {
+            'instructor': '',
+            'course': '',
+            'subject': 'Valid subject',
+            'message': 'Valid message exceeding ten characters.',
+        })
+        self.assertEqual(res_no_inst.status_code, 200)
+        self.assertContains(res_no_inst, "Please select an instructor to contact.")
+
+        # 2. Subject too short / blank
+        res_short_subj = self.client.post(self.contact_url, {
+            'instructor': str(self.inst_alpha.id),
+            'subject': 'Hi',
+            'message': 'Valid message exceeding ten characters.',
+        })
+        self.assertEqual(res_short_subj.status_code, 200)
+        self.assertContains(res_short_subj, "Subject must be at least 3 characters long.")
+
+        # 3. Message too short / whitespace
+        res_short_msg = self.client.post(self.contact_url, {
+            'instructor': str(self.inst_alpha.id),
+            'subject': 'Help needed',
+            'message': '   short   ',
+        })
+        self.assertEqual(res_short_msg.status_code, 200)
+        self.assertContains(res_short_msg, "Message must be at least 10 characters long.")
+
+        # 4. Mismatched course & instructor rejected
+        res_mismatch = self.client.post(self.contact_url, {
+            'instructor': str(self.inst_alpha.id),
+            'course': str(self.course_beta.id),
+            'subject': 'Course mismatch test',
+            'message': 'This course belongs to Kabir instead of Elena.',
+        })
+        self.assertEqual(res_mismatch.status_code, 200)
+        self.assertContains(res_mismatch, "The selected course does not belong to the chosen instructor.")
+
+        # 5. Inactive instructor rejected
+        res_inactive = self.client.post(self.contact_url, {
+            'instructor': str(self.inst_inactive.id),
+            'subject': 'Inactive faculty inquiry',
+            'message': 'Attempting to message a deactivated instructor account.',
+        })
+        self.assertEqual(res_inactive.status_code, 200)
+        self.assertContains(res_inactive, "Please correct the errors in your message form.")
+
+        self.assertEqual(InstructorMessage.objects.count(), 0)
+
+    def test_student_can_submit_messages_only_from_own_account(self):
+        self.client.force_login(self.student_user)
+        res = self.client.post(
+            self.contact_url,
+            {
+                'student': str(self.other_student.id),
+                'instructor': str(self.inst_alpha.id),
+                'course': str(self.course_alpha.id),
+                'subject': 'Confidential student question',
+                'message': 'Ensuring tampered student field cannot spoof another sender.',
+            },
+            follow=True,
+        )
+        self.assertRedirects(res, self.contact_url)
+        msg = InstructorMessage.objects.get(subject='Confidential student question')
+        self.assertEqual(msg.student, self.student)
+        self.assertEqual(InstructorMessage.objects.filter(student=self.other_student).count(), 0)
+
+        # Other student does not see first student's sent message
+        self.client.force_login(self.other_student_user)
+        other_res = self.client.get(self.contact_url)
+        self.assertEqual(other_res.status_code, 200)
+        self.assertNotContains(other_res, 'Confidential student question')
+
 
 
 
