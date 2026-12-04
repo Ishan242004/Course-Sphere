@@ -34,6 +34,7 @@ from Instructor.course_materials import (
     user_can_access_course_materials,
 )
 from Instructor.models import Course, CourseContent, Instructor
+from CourseSphere.email_service import send_instructor_contact_notification
 from CourseSphere.otp_service import send_otp, verify_otp, clear_otp_session
 
 
@@ -353,7 +354,22 @@ def contact_instructor(request, course_id=None):
         if form.is_valid():
             saved_msg = form.save(student=student)
             instructor_name = saved_msg.instructor.user.get_full_name() or saved_msg.instructor.user.username
-            messages.success(request, f"Your message has been sent to {instructor_name}.")
+            email_sent, email_reason = send_instructor_contact_notification(saved_msg)
+            if email_sent:
+                messages.success(
+                    request,
+                    f"Your message has been sent to {instructor_name} and an email notification was delivered.",
+                )
+            elif email_reason == "missing_recipient":
+                messages.warning(
+                    request,
+                    f"Your message for {instructor_name} was saved, but this instructor does not have a registered email address for notification.",
+                )
+            else:
+                messages.warning(
+                    request,
+                    f"Your message for {instructor_name} was saved, but email notification could not be delivered right now.",
+                )
             if course_id is not None:
                 return redirect('student:contact_course_instructor', course_id=course_id)
             if preselected_course is not None:

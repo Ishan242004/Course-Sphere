@@ -146,18 +146,25 @@ MESSAGE_TAGS = {
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
-EMAIL_BACKEND = os.getenv(
-    "EMAIL_BACKEND",
-    "django.core.mail.backends.smtp.EmailBackend",
+EMAIL_BACKEND = (
+    (os.getenv("EMAIL_BACKEND") or "").strip()
+    or "django.core.mail.backends.smtp.EmailBackend"
 )
-EMAIL_HOST = os.getenv("EMAIL_HOST", "smtp.gmail.com")
-EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
+EMAIL_HOST = (os.getenv("EMAIL_HOST") or "").strip() or "smtp.gmail.com"
+_raw_email_port = (os.getenv("EMAIL_PORT") or "").strip()
+EMAIL_PORT = int(_raw_email_port) if _raw_email_port.isdigit() else 587
 EMAIL_USE_TLS = str(os.getenv("EMAIL_USE_TLS", "True")).strip().lower() in {
     "1", "true", "yes", "on",
 }
-EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
-EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "").replace(" ", "")
-DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", EMAIL_HOST_USER or "admin@coursesphere.com")
+EMAIL_HOST_USER = (os.getenv("EMAIL_HOST_USER") or "").strip()
+EMAIL_HOST_PASSWORD = (os.getenv("EMAIL_HOST_PASSWORD") or "").replace(" ", "").strip()
+DEFAULT_FROM_EMAIL = (
+    (os.getenv("DEFAULT_FROM_EMAIL") or "").strip()
+    or EMAIL_HOST_USER
+    or "admin@coursesphere.com"
+)
+_raw_email_timeout = (os.getenv("EMAIL_TIMEOUT") or "").strip()
+EMAIL_TIMEOUT = int(_raw_email_timeout) if _raw_email_timeout.isdigit() else 10
 
 
 # Razorpay Payment Gateway

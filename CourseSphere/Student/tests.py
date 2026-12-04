@@ -7,6 +7,7 @@ import tempfile
 from decimal import Decimal
 from unittest.mock import patch
 from PIL import Image
+from django.core import mail
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, Client, override_settings
@@ -1379,8 +1380,10 @@ class ContactInstructorTests(TestCase):
             follow=True,
         )
         self.assertRedirects(general_res, self.contact_url)
-        self.assertContains(general_res, "Your message has been sent to Kabir Malhotra.")
+        self.assertContains(general_res, "Your message has been sent to Kabir Malhotra and an email notification was delivered.")
         self.assertContains(general_res, "Career roadmap in Data Science")
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[-1].to, ['beta@instructor.com'])
 
         general_msg = InstructorMessage.objects.get(subject='Career roadmap in Data Science')
         self.assertEqual(general_msg.student, self.student)
@@ -1400,8 +1403,10 @@ class ContactInstructorTests(TestCase):
             follow=True,
         )
         self.assertRedirects(course_res, self.course_contact_url)
-        self.assertContains(course_res, "Your message has been sent to Elena Dutta.")
+        self.assertContains(course_res, "Your message has been sent to Elena Dutta and an email notification was delivered.")
         self.assertContains(course_res, "Question about Repository Pattern lesson")
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertEqual(mail.outbox[-1].to, ['alpha@instructor.com'])
 
         course_msg = InstructorMessage.objects.get(subject='Question about Repository Pattern lesson')
         self.assertEqual(course_msg.student, self.student)
@@ -1484,6 +1489,94 @@ class ContactInstructorTests(TestCase):
         other_res = self.client.get(self.contact_url)
         self.assertEqual(other_res.status_code, 200)
         self.assertNotContains(other_res, 'Confidential student question')
+
+    def test_contact_submission_sends_email_to_instructors_registered_email(self):
+        mail.outbox.clear()
+        self.client.force_login(self.student_user)
+        res = self.client.post(
+            self.course_contact_url,
+            {
+                'instructor': str(self.inst_alpha.id),
+                'course': str(self.course_alpha.id),
+                'subject': 'Syllabus PDF clarification',
+                'message': 'Please confirm which chapters are covered in the midterm assessment.',
+            },
+            follow=True,
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(len(mail.outbox), 1)
+        sent = mail.outbox[0]
+        self.assertEqual(sent.to, ['alpha@instructor.com'])
+        self.assertEqual(sent.reply_to, ['msg1@student.com'])
+        self.assertIn('Syllabus PDF clarification', sent.subject)
+        self.assertIn('Riya Sen', sent.body)
+        self.assertIn('STU-MSG-01', sent.body)
+        self.assertIn('Django Clean Architecture', sent.body)
+        self.assertIn('Please confirm which chapters are covered in the midterm assessment.', sent.body)
+
+    @patch('CourseSphere.email_service.EmailMessage.send', side_effect=OSError('SMTP connection refused'))
+    def test_email_delivery_error_keeps_saved_message_and_shows_graceful_warning(self, mock_send):
+        self.client.force_login(self.student_user)
+        res = self.client.post(
+            self.course_contact_url,
+            {
+                'instructor': str(self.inst_alpha.id),
+                'course': str(self.course_alpha.id),
+                'subject': 'Urgent lab schedule question',
+                'message': 'Even if SMTP fails, this contact inquiry must remain saved in PostgreSQL/SQLite.',
+            },
+            follow=True,
+        )
+        self.assertRedirects(res, self.course_contact_url)
+        self.assertEqual(mock_send.call_count, 1)
+        self.assertContains(
+            res,
+            "Your message for Elena Dutta was saved, but email notification could not be delivered right now.",
+        )
+        saved = InstructorMessage.objects.get(subject='Urgent lab schedule question')
+        self.assertEqual(saved.student, self.student)
+        self.assertEqual(saved.instructor, self.inst_alpha)
+        self.assertEqual(saved.course, self.course_alpha)
+
+        # Missing instructor email also preserves saved DB record gracefully
+        self.inst_beta_user.email = ''
+        self.inst_beta_user.save(update_fields=['email'])
+        missing_email_res = self.client.post(
+            self.contact_url,
+            {
+                'instructor': str(self.inst_beta.id),
+                'subject': 'Inquiry for instructor without email',
+                'message': 'Checking fallback behavior when instructor has no email address set.',
+            },
+            follow=True,
+        )
+        self.assertRedirects(missing_email_res, self.contact_url)
+        self.assertContains(missing_email_res, "does not have a registered email address for notification")
+        self.assertTrue(InstructorMessage.objects.filter(subject='Inquiry for instructor without email').exists())
+
+    def test_smtp_settings_and_env_example_configured(self):
+        from pathlib import Path
+        from django.conf import settings as django_settings
+
+        self.assertEqual(django_settings.EMAIL_HOST, 'smtp.gmail.com')
+        self.assertEqual(django_settings.EMAIL_PORT, 587)
+        self.assertTrue(django_settings.EMAIL_USE_TLS)
+        self.assertEqual(django_settings.EMAIL_TIMEOUT, 10)
+        self.assertTrue(bool(django_settings.DEFAULT_FROM_EMAIL))
+
+        env_example = (Path(django_settings.BASE_DIR) / '.env.example').read_text(encoding='utf-8')
+        for required_key in (
+            'EMAIL_BACKEND',
+            'EMAIL_HOST',
+            'EMAIL_PORT',
+            'EMAIL_USE_TLS',
+            'EMAIL_HOST_USER',
+            'EMAIL_HOST_PASSWORD',
+            'DEFAULT_FROM_EMAIL',
+        ):
+            self.assertIn(f"{required_key}=", env_example)
+
+
 
 
 
