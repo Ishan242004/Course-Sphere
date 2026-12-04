@@ -70,6 +70,15 @@
                     <span>Contact Instructor</span>
                 </a>
             </li>
+            <li>
+                <a href="{% url 'student:sent_messages' %}"
+                    class="nav-link justify-content-between {% if url_name == 'sent_messages' or url_name == 'sent_message_detail' %}active{% endif %}">
+                    <span class="d-flex align-items-center gap-2"><i class="bi bi-envelope-paper-fill"></i><span>Sent Messages</span></span>
+                    {% if sent_messages_count > 0 %}
+                    <span class="badge rounded-pill" style="background: rgba(46, 103, 255, 0.18); color: var(--cs-primary); font-family: var(--font-mono); font-size: 0.7rem;">{{ sent_messages_count }}</span>
+                    {% endif %}
+                </a>
+            </li>
         </ul>
 
         <div class="sidebar-heading">Billing &amp; Orders</div>

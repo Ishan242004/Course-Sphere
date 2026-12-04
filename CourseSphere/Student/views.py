@@ -76,6 +76,15 @@ def _get_student_learning_metrics(student: Student) -> dict:
     }
 
 
+def _get_student_sent_messages(student: Student):
+    """Fetch only contact messages authored by the given authenticated student."""
+    return (
+        InstructorMessage.objects.filter(student=student)
+        .select_related('instructor__user', 'course')
+        .order_by('-submitted_at', '-id')
+    )
+
+
 def student_register(request):
     if request.user.is_authenticated:
         if hasattr(request.user, 'student_profile'):
@@ -181,6 +190,8 @@ def student_dashboard(request):
         .distinct()
         .order_by('category')[:6]
     )
+    sent_messages = _get_student_sent_messages(student)
+    active_tab = 'sent-messages' if (request.GET.get('tab') or '').strip().lower() == 'sent-messages' else 'overview'
 
     return render(request, 'Student/dashboard.html', {
         'student': student,
@@ -198,6 +209,9 @@ def student_dashboard(request):
         'category_stats': category_stats,
         'recommended_courses': recommended_courses,
         'catalog_categories': catalog_categories,
+        'sent_messages': sent_messages,
+        'sent_messages_count': sent_messages.count(),
+        'active_tab': active_tab,
     })
 
 
@@ -355,6 +369,8 @@ def contact_instructor(request, course_id=None):
             saved_msg = form.save(student=student)
             instructor_name = saved_msg.instructor.user.get_full_name() or saved_msg.instructor.user.username
             email_sent, email_reason = send_instructor_contact_notification(saved_msg)
+            saved_msg.status = 'SENT' if email_sent else 'SAVED'
+            saved_msg.save(update_fields=['status'])
             if email_sent:
                 messages.success(
                     request,
@@ -383,10 +399,7 @@ def contact_instructor(request, course_id=None):
             preselected_instructor=preselected_instructor,
         )
 
-    sent_messages = (
-        InstructorMessage.objects.filter(student=student)
-        .select_related('instructor__user', 'course')[:10]
-    )
+    sent_messages = _get_student_sent_messages(student)[:10]
 
     return render(request, 'Student/contact_instructor.html', {
         'student': student,
@@ -394,6 +407,44 @@ def contact_instructor(request, course_id=None):
         'preselected_course': preselected_course,
         'sent_messages': sent_messages,
         'active_instructors_count': Instructor.objects.filter(user__is_active=True).count(),
+    })
+
+
+@student_required
+def student_sent_messages(request):
+    """Display all contact messages sent by the logged-in student."""
+    student = request.user.student_profile
+    sent_messages = _get_student_sent_messages(student)
+    search_query = (request.GET.get('q') or '').strip()
+    if search_query:
+        sent_messages = sent_messages.filter(
+            Q(subject__icontains=search_query)
+            | Q(message__icontains=search_query)
+            | Q(instructor__user__first_name__icontains=search_query)
+            | Q(instructor__user__last_name__icontains=search_query)
+            | Q(instructor__user__username__icontains=search_query)
+            | Q(course__course_title__icontains=search_query)
+        )
+
+    return render(request, 'Student/sent_messages.html', {
+        'student': student,
+        'sent_messages': sent_messages,
+        'search_query': search_query,
+    })
+
+
+@student_required
+def student_sent_message_detail(request, message_id):
+    """Display full details of a single sent message strictly owned by the logged-in student."""
+    student = request.user.student_profile
+    instructor_message = get_object_or_404(
+        InstructorMessage.objects.select_related('student__user', 'instructor__user', 'course'),
+        id=message_id,
+        student=student,
+    )
+    return render(request, 'Student/sent_message_detail.html', {
+        'student': student,
+        'msg': instructor_message,
     })
 
 

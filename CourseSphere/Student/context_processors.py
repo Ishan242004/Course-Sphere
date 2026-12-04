@@ -1,10 +1,10 @@
 from decimal import Decimal
-from .models import Cart, Enrollment
+from .models import Cart, Enrollment, InstructorMessage
 from .cart_utils import calculate_cart_summary
 
 
 def cart_context(request):
-    """Inject live student cart count, payment total, cart course IDs, and enrolled IDs globally."""
+    """Inject live student cart count, payment total, cart course IDs, enrolled IDs, and message count."""
     user = getattr(request, 'user', None)
     if user and user.is_authenticated and hasattr(user, 'student_profile'):
         student = user.student_profile
@@ -17,12 +17,14 @@ def cart_context(request):
                 status__in=Enrollment.ACTIVE_STATUSES,
             ).values_list('course_id', flat=True)
         )
+        sent_messages_count = InstructorMessage.objects.filter(student=student).count()
         return {
             'cart_count': summary['item_count'],
             'cart_subtotal': summary['subtotal'],
             'cart_total_amount': summary['total_amount'],
             'cart_course_ids': {item.course_id for item in items},
             'enrolled_course_ids': enrolled_ids,
+            'sent_messages_count': sent_messages_count,
         }
 
     return {
@@ -31,4 +33,5 @@ def cart_context(request):
         'cart_total_amount': Decimal('0.00'),
         'cart_course_ids': set(),
         'enrolled_course_ids': set(),
+        'sent_messages_count': 0,
     }

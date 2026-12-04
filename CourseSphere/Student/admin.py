@@ -118,8 +118,8 @@ class EnrollmentAdmin(admin.ModelAdmin):
 
 @admin.register(InstructorMessage)
 class InstructorMessageAdmin(admin.ModelAdmin):
-    list_display = ('student', 'instructor', 'course', 'subject', 'submitted_at')
-    list_filter = ('submitted_at', 'instructor', 'course__category')
+    list_display = ('student', 'instructor', 'course', 'subject', 'status', 'submitted_at')
+    list_filter = ('status', 'submitted_at', 'instructor', 'course__category')
     search_fields = (
         'student__user__username',
         'student__user__first_name',

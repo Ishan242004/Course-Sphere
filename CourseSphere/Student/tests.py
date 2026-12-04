@@ -1537,6 +1537,7 @@ class ContactInstructorTests(TestCase):
         self.assertEqual(saved.student, self.student)
         self.assertEqual(saved.instructor, self.inst_alpha)
         self.assertEqual(saved.course, self.course_alpha)
+        self.assertEqual(saved.status, 'SAVED')
 
         # Missing instructor email also preserves saved DB record gracefully
         self.inst_beta_user.email = ''
@@ -1552,7 +1553,8 @@ class ContactInstructorTests(TestCase):
         )
         self.assertRedirects(missing_email_res, self.contact_url)
         self.assertContains(missing_email_res, "does not have a registered email address for notification")
-        self.assertTrue(InstructorMessage.objects.filter(subject='Inquiry for instructor without email').exists())
+        missing_saved = InstructorMessage.objects.get(subject='Inquiry for instructor without email')
+        self.assertEqual(missing_saved.status, 'SAVED')
 
     def test_smtp_settings_and_env_example_configured(self):
         from pathlib import Path
@@ -1575,6 +1577,167 @@ class ContactInstructorTests(TestCase):
             'DEFAULT_FROM_EMAIL',
         ):
             self.assertIn(f"{required_key}=", env_example)
+
+
+class SentMessagesTabAndPermissionsTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.dashboard_url = reverse('student:student_dashboard')
+        self.sent_messages_url = reverse('student:sent_messages')
+
+        self.student_one_user = User.objects.create_user(
+            username='sent_stu_one',
+            email='sent1@student.com',
+            password='StudentPassword123',
+            first_name='Meera',
+            last_name='Iyer',
+        )
+        self.student_one = Student.objects.create(
+            user=self.student_one_user,
+            phone='9830001001',
+            roll_number='STU-SENT-01',
+        )
+
+        self.student_two_user = User.objects.create_user(
+            username='sent_stu_two',
+            email='sent2@student.com',
+            password='StudentPassword123',
+            first_name='Rohan',
+            last_name='Das',
+        )
+        self.student_two = Student.objects.create(
+            user=self.student_two_user,
+            phone='9830002002',
+            roll_number='STU-SENT-02',
+        )
+
+        self.inst_user = User.objects.create_user(
+            username='sent_inst_prof',
+            email='sentprof@instructor.com',
+            password='InstPassword123',
+            first_name='Ananya',
+            last_name='Verma',
+        )
+        self.instructor = Instructor.objects.create(
+            user=self.inst_user,
+            specialization='Cloud & DevOps',
+        )
+        self.course = Course.objects.create(
+            course_title='Kubernetes Microservices',
+            category='Cloud Computing',
+            price=Decimal('1799.00'),
+            description='Container orchestration and resilient deployment pipelines.',
+            duration='6 Weeks',
+            status='Published',
+            instructor=self.instructor,
+        )
+
+    def test_sent_messages_views_require_authenticated_student(self):
+        msg = InstructorMessage.objects.create(
+            student=self.student_one,
+            instructor=self.instructor,
+            course=self.course,
+            subject='Pod networking inquiry',
+            message='How should NetworkPolicies be structured across namespaces?',
+        )
+        detail_url = reverse('student:sent_message_detail', args=[msg.id])
+
+        for url in (self.sent_messages_url, detail_url, f"{self.dashboard_url}?tab=sent-messages"):
+            res = self.client.get(url)
+            self.assertEqual(res.status_code, 302)
+            self.assertIn(reverse('student:student_login'), res['Location'])
+
+        # Instructor account cannot open student sent messages
+        for url in (self.sent_messages_url, detail_url):
+            self.client.force_login(self.inst_user)
+            denied = self.client.get(url, follow=True)
+            self.assertRedirects(denied, reverse('student:student_login'))
+            self.assertContains(denied, "Access denied. Only registered students can access this area.")
+
+    def test_empty_state_when_no_messages_sent(self):
+        self.client.force_login(self.student_one_user)
+
+        dash_res = self.client.get(f"{self.dashboard_url}?tab=sent-messages")
+        self.assertEqual(dash_res.status_code, 200)
+        self.assertEqual(dash_res.context['active_tab'], 'sent-messages')
+        self.assertContains(dash_res, 'id="sent-messages-tab"')
+        self.assertContains(dash_res, 'No Sent Messages Yet')
+        self.assertContains(dash_res, reverse('student:contact_instructor'))
+
+        list_res = self.client.get(self.sent_messages_url)
+        self.assertEqual(list_res.status_code, 200)
+        self.assertContains(list_res, 'No Sent Messages Yet')
+
+    def test_sent_messages_tab_and_details_enforce_student_isolation(self):
+        own_delivered = InstructorMessage.objects.create(
+            student=self.student_one,
+            instructor=self.instructor,
+            course=self.course,
+            subject='Ingress controller setup issue',
+            message='Detailed steps about configuring TLS termination with NGINX ingress.',
+            status='SENT',
+        )
+        own_saved = InstructorMessage.objects.create(
+            student=self.student_one,
+            instructor=self.instructor,
+            subject='General certification roadmap',
+            message='Could you share recommended prerequisites for CKA preparation?',
+            status='SAVED',
+        )
+        other_msg = InstructorMessage.objects.create(
+            student=self.student_two,
+            instructor=self.instructor,
+            course=self.course,
+            subject='Private Rohan question',
+            message='Secret inquiry strictly belonging to student two.',
+            status='SENT',
+        )
+
+        # Student One sees only their own sent messages on Dashboard tab and Sent Messages page
+        self.client.force_login(self.student_one_user)
+        dash_res = self.client.get(f"{self.dashboard_url}?tab=sent-messages")
+        self.assertEqual(dash_res.status_code, 200)
+        self.assertTemplateUsed(dash_res, 'Student/includes/sent_messages_list.html')
+        self.assertEqual(dash_res.context['sent_messages_count'], 2)
+        self.assertContains(dash_res, 'Ananya Verma')
+        self.assertContains(dash_res, 'Ingress controller setup issue')
+        self.assertContains(dash_res, 'General certification roadmap')
+        self.assertContains(dash_res, 'Email Delivered')
+        self.assertContains(dash_res, 'Saved (Email Pending)')
+        self.assertContains(dash_res, reverse('student:sent_message_detail', args=[own_delivered.id]))
+        self.assertContains(dash_res, reverse('student:sent_message_detail', args=[own_saved.id]))
+        self.assertNotContains(dash_res, 'Private Rohan question')
+
+        # Dedicated inbox supports search filtering scoped strictly to logged-in student
+        search_res = self.client.get(self.sent_messages_url, {'q': 'Ingress'})
+        self.assertEqual(search_res.status_code, 200)
+        self.assertContains(search_res, 'Ingress controller setup issue')
+        self.assertNotContains(search_res, 'General certification roadmap')
+        self.assertNotContains(search_res, 'Private Rohan question')
+
+        # View Details succeeds for own message
+        own_detail = self.client.get(reverse('student:sent_message_detail', args=[own_delivered.id]))
+        self.assertEqual(own_detail.status_code, 200)
+        self.assertTemplateUsed(own_detail, 'Student/sent_message_detail.html')
+        self.assertContains(own_detail, 'Detailed steps about configuring TLS termination with NGINX ingress.')
+        self.assertContains(own_detail, 'Kubernetes Microservices')
+        self.assertContains(own_detail, 'Email Delivered')
+
+        # Student One is prevented from viewing Student Two's message detail (404)
+        forbidden_detail = self.client.get(reverse('student:sent_message_detail', args=[other_msg.id]))
+        self.assertEqual(forbidden_detail.status_code, 404)
+
+        # Student Two sees only their own message and cannot view Student One's detail
+        self.client.force_login(self.student_two_user)
+        other_dash = self.client.get(f"{self.dashboard_url}?tab=sent-messages")
+        self.assertEqual(other_dash.context['sent_messages_count'], 1)
+        self.assertContains(other_dash, 'Private Rohan question')
+        self.assertNotContains(other_dash, 'Ingress controller setup issue')
+        self.assertEqual(
+            self.client.get(reverse('student:sent_message_detail', args=[own_delivered.id])).status_code,
+            404,
+        )
+
 
 
 

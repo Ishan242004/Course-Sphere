@@ -284,6 +284,11 @@ class Enrollment(models.Model):
 class InstructorMessage(models.Model):
     """Message sent by an authenticated student to an instructor (optionally about a course)."""
 
+    STATUS_CHOICES = [
+        ('SENT', 'Email Delivered'),
+        ('SAVED', 'Saved (Email Pending)'),
+    ]
+
     student = models.ForeignKey(
         Student,
         on_delete=models.CASCADE,
@@ -313,6 +318,12 @@ class InstructorMessage(models.Model):
         max_length=2000,
         validators=[MinLengthValidator(10, message="Message must be at least 10 characters long.")],
         verbose_name='Message',
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default='SENT',
+        verbose_name='Delivery Status',
     )
     submitted_at = models.DateTimeField(auto_now_add=True, verbose_name='Submitted At')
 

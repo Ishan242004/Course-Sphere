@@ -1,0 +1,49 @@
+{% extends 'Student/student_base.html' %}
+
+{% block title %}Sent Messages — CourseSphere{% endblock %}
+
+{% block student_content %}
+<div class="cs-panel p-4 mb-4">
+    <nav aria-label="breadcrumb" class="mb-2">
+        <ol class="breadcrumb glass-breadcrumb mb-0 align-items-center">
+            <li class="breadcrumb-item"><a href="{% url 'home' %}"><i class="bi bi-house-door-fill me-1"></i> Home</a></li>
+            <li class="breadcrumb-item"><a href="{% url 'student:student_dashboard' %}">Dashboard</a></li>
+            <li class="breadcrumb-item active" aria-current="page">Sent Messages</li>
+        </ol>
+    </nav>
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div>
+            <h1 class="display-6 fw-extrabold mb-1" style="color: var(--cs-text-title);">Sent Messages</h1>
+            <p class="mb-0" style="color: var(--cs-text-muted);">
+                Track every inquiry you have sent to CourseSphere instructors and review delivery statuses.
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'student:student_dashboard' %}?tab=sent-messages" class="glass-pill-btn py-2 px-3">
+                <i class="bi bi-speedometer2 me-1"></i> Dashboard Tab
+            </a>
+            <a href="{% url 'student:contact_instructor' %}" class="glass-btn-primary py-2 px-4">
+                <i class="bi bi-send-fill me-1"></i> New Message
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- Search Filter Bar -->
+<div class="cs-panel p-3 p-md-4 mb-4">
+    <form method="GET" action="{% url 'student:sent_messages' %}" class="row g-3 align-items-end">
+        <div class="col-md-9 col-lg-10">
+            <label for="sentMessagesSearch" class="form-label small fw-bold text-uppercase mb-1" style="color: var(--cs-text-muted); font-size: 0.72rem; letter-spacing: 0.06em;">Search Sent Messages</label>
+            <input id="sentMessagesSearch" type="text" name="q" value="{{ search_query }}" class="form-control" placeholder="Search by instructor name, course, subject, or message...">
+        </div>
+        <div class="col-md-3 col-lg-2 d-flex gap-2">
+            <button type="submit" class="glass-btn-primary w-100 py-2">Search</button>
+            {% if search_query %}
+            <a href="{% url 'student:sent_messages' %}" class="glass-pill-btn py-2 px-3" title="Reset search"><i class="bi bi-x-lg"></i></a>
+            {% endif %}
+        </div>
+    </form>
+</div>
+
+{% include 'Student/includes/sent_messages_list.html' %}
+{% endblock %}

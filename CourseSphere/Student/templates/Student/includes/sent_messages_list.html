@@ -1,0 +1,86 @@
+{% if sent_messages %}
+<div class="glass-table-wrapper">
+    <div class="table-responsive">
+        <table class="glass-table align-middle">
+            <thead>
+                <tr>
+                    <th style="min-width: 170px;">Instructor</th>
+                    <th style="min-width: 210px;">Subject &amp; Course</th>
+                    <th style="min-width: 220px;">Message</th>
+                    <th style="width: 155px;">Status</th>
+                    <th style="width: 165px;">Submitted Date</th>
+                    <th class="text-end" style="width: 135px;">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for msg in sent_messages %}
+                <tr>
+                    <td>
+                        <div class="fw-bold" style="color: var(--cs-text-title);">
+                            {{ msg.instructor.user.get_full_name|default:msg.instructor.user.username }}
+                        </div>
+                        {% if msg.instructor.specialization %}
+                        <div class="small" style="color: var(--cs-text-muted);">{{ msg.instructor.specialization }}</div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <div class="fw-semibold mb-1" style="color: var(--cs-text-title);">{{ msg.subject }}</div>
+                        {% if msg.course %}
+                        <span class="badge" style="background: rgba(16, 185, 129, 0.12); color: #10B981; font-size: 0.72rem;">
+                            {{ msg.course.course_title|truncatechars:32 }}
+                        </span>
+                        {% else %}
+                        <span class="badge" style="background: var(--cs-bg-card-subtle); color: var(--cs-text-muted); font-size: 0.72rem;">
+                            General Inquiry
+                        </span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <span class="small" style="color: var(--cs-text-body);">{{ msg.message|truncatewords:16 }}</span>
+                    </td>
+                    <td>
+                        {% if msg.status == 'SENT' %}
+                        <span class="badge bg-success bg-opacity-10 text-success">
+                            <i class="bi bi-check-circle-fill me-1"></i>{{ msg.get_status_display }}
+                        </span>
+                        {% else %}
+                        <span class="badge bg-warning bg-opacity-10 text-warning">
+                            <i class="bi bi-clock-history me-1"></i>{{ msg.get_status_display }}
+                        </span>
+                        {% endif %}
+                    </td>
+                    <td class="small" style="color: var(--cs-text-muted); font-family: var(--font-mono);">
+                        {{ msg.submitted_at|date:"M d, Y · h:i A" }}
+                    </td>
+                    <td class="text-end">
+                        <a href="{% url 'student:sent_message_detail' msg.id %}" class="glass-pill-btn py-1 px-3 small">
+                            <i class="bi bi-eye me-1"></i> View Details
+                        </a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% else %}
+<div class="cs-panel p-5 text-center">
+    <div class="mb-3" style="font-size: 2.3rem; color: var(--cs-text-dim);"><i class="bi bi-envelope-paper"></i></div>
+    <h5 class="fw-bold mb-2" style="color: var(--cs-text-title);">
+        {% if search_query %}No Matching Sent Messages{% else %}No Sent Messages Yet{% endif %}
+    </h5>
+    <p class="small mb-4" style="color: var(--cs-text-muted);">
+        {% if search_query %}
+        No messages matched "{{ search_query }}". Clear the filter to see all of your sent messages.
+        {% else %}
+        You haven't sent any messages to instructors yet. Reach out anytime with course questions or inquiries.
+        {% endif %}
+    </p>
+    {% if search_query %}
+    <a href="{% url 'student:sent_messages' %}" class="glass-pill-btn py-2 px-4 me-2">Clear Search</a>
+    {% endif %}
+    <a href="{% url 'student:contact_instructor' %}" class="glass-btn-primary py-2 px-4">
+        <i class="bi bi-chat-dots-fill me-1"></i> Contact an Instructor
+    </a>
+</div>
+{% endif %}

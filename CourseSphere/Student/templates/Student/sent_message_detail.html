@@ -1,0 +1,104 @@
+{% extends 'Student/student_base.html' %}
+
+{% block title %}{{ msg.subject }} — Sent Message Details{% endblock %}
+
+{% block student_content %}
+<div class="cs-panel p-4 mb-4">
+    <nav aria-label="breadcrumb" class="mb-2">
+        <ol class="breadcrumb glass-breadcrumb mb-0 align-items-center">
+            <li class="breadcrumb-item"><a href="{% url 'home' %}"><i class="bi bi-house-door-fill me-1"></i> Home</a></li>
+            <li class="breadcrumb-item"><a href="{% url 'student:student_dashboard' %}">Dashboard</a></li>
+            <li class="breadcrumb-item"><a href="{% url 'student:sent_messages' %}">Sent Messages</a></li>
+            <li class="breadcrumb-item active" aria-current="page">Message Details</li>
+        </ol>
+    </nav>
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div>
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                {% if msg.status == 'SENT' %}
+                <span class="badge bg-success bg-opacity-10 text-success">
+                    <i class="bi bi-check-circle-fill me-1"></i>{{ msg.get_status_display }}
+                </span>
+                {% else %}
+                <span class="badge bg-warning bg-opacity-10 text-warning">
+                    <i class="bi bi-clock-history me-1"></i>{{ msg.get_status_display }}
+                </span>
+                {% endif %}
+                <span class="small" style="color: var(--cs-text-muted); font-family: var(--font-mono);">
+                    Submitted {{ msg.submitted_at|date:"F d, Y · h:i A" }}
+                </span>
+            </div>
+            <h1 class="display-6 fw-extrabold mb-0" style="color: var(--cs-text-title);">{{ msg.subject }}</h1>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'student:sent_messages' %}" class="glass-pill-btn py-2 px-3">
+                <i class="bi bi-arrow-left me-1"></i> All Sent Messages
+            </a>
+            {% if msg.course %}
+            <a href="{% url 'student:contact_course_instructor' msg.course.id %}" class="glass-btn-primary py-2 px-4">
+                <i class="bi bi-chat-dots-fill me-1"></i> Follow Up
+            </a>
+            {% else %}
+            <a href="{% url 'student:contact_instructor' %}?instructor={{ msg.instructor.id }}" class="glass-btn-primary py-2 px-4">
+                <i class="bi bi-chat-dots-fill me-1"></i> Follow Up
+            </a>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 align-items-start">
+    <aside class="col-lg-4">
+        <div class="cs-panel p-4">
+            <h5 class="fw-bold mb-3 pb-2" style="color: var(--cs-text-title); border-bottom: 1px solid var(--cs-border-light);">
+                Message Metadata
+            </h5>
+            <div class="d-flex flex-column gap-2 small">
+                <div class="d-flex justify-content-between gap-2 py-2" style="border-bottom: 1px solid var(--cs-border-light);">
+                    <span style="color: var(--cs-text-muted);">Instructor</span>
+                    <strong class="text-end" style="color: var(--cs-text-title);">{{ msg.instructor.user.get_full_name|default:msg.instructor.user.username }}</strong>
+                </div>
+                {% if msg.instructor.specialization %}
+                <div class="d-flex justify-content-between gap-2 py-2" style="border-bottom: 1px solid var(--cs-border-light);">
+                    <span style="color: var(--cs-text-muted);">Specialization</span>
+                    <strong class="text-end" style="color: var(--cs-text-title);">{{ msg.instructor.specialization }}</strong>
+                </div>
+                {% endif %}
+                <div class="d-flex justify-content-between gap-2 py-2" style="border-bottom: 1px solid var(--cs-border-light);">
+                    <span style="color: var(--cs-text-muted);">Related Course</span>
+                    <strong class="text-end" style="color: var(--cs-primary);">
+                        {% if msg.course %}
+                        <a href="{% url 'student:course_detail' msg.course.id %}" class="text-decoration-none">{{ msg.course.course_title }}</a>
+                        {% else %}
+                        General Inquiry
+                        {% endif %}
+                    </strong>
+                </div>
+                <div class="d-flex justify-content-between gap-2 py-2" style="border-bottom: 1px solid var(--cs-border-light);">
+                    <span style="color: var(--cs-text-muted);">Delivery Status</span>
+                    <strong class="text-end" style="color: var(--cs-text-title);">{{ msg.get_status_display }}</strong>
+                </div>
+                <div class="d-flex justify-content-between gap-2 py-2" style="border-bottom: 1px solid var(--cs-border-light);">
+                    <span style="color: var(--cs-text-muted);">Submitted</span>
+                    <strong class="text-end" style="color: var(--cs-text-title);">{{ msg.submitted_at|date:"M d, Y · h:i A" }}</strong>
+                </div>
+                <div class="d-flex justify-content-between gap-2 py-2">
+                    <span style="color: var(--cs-text-muted);">Sender ID</span>
+                    <strong class="text-end" style="color: var(--cs-text-title); font-family: var(--font-mono);">{{ student.student_id }}</strong>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <div class="col-lg-8">
+        <div class="cs-panel p-4 p-md-5">
+            <h5 class="fw-bold mb-3 pb-2" style="color: var(--cs-text-title); border-bottom: 1px solid var(--cs-border-light);">
+                <i class="bi bi-chat-square-text-fill me-2" style="color: var(--cs-primary);"></i>Message Content
+            </h5>
+            <div class="glass-inner-card p-4" style="line-height: 1.75; color: var(--cs-text-body);">
+                {{ msg.message|linebreaksbr }}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

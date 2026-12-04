@@ -72,6 +72,38 @@
     </div>
 </div>
 
+<!-- Dashboard Navigation Tabs (Overview & Sent Messages) -->
+<ul class="nav nav-pills gap-2 mb-4" id="studentDashboardTabs" role="tablist">
+    <li class="nav-item" role="presentation">
+        <button class="nav-link glass-pill-btn py-2 px-4 {% if active_tab != 'sent-messages' %}active bg-primary text-white border-primary{% endif %}"
+                id="overview-tab"
+                data-bs-toggle="tab"
+                data-bs-target="#overview-pane"
+                type="button"
+                role="tab"
+                aria-controls="overview-pane"
+                aria-selected="{% if active_tab != 'sent-messages' %}true{% else %}false{% endif %}">
+            <i class="bi bi-grid-1x2-fill me-1"></i> Overview
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link glass-pill-btn py-2 px-4 {% if active_tab == 'sent-messages' %}active bg-primary text-white border-primary{% endif %}"
+                id="sent-messages-tab"
+                data-bs-toggle="tab"
+                data-bs-target="#sent-messages-pane"
+                type="button"
+                role="tab"
+                aria-controls="sent-messages-pane"
+                aria-selected="{% if active_tab == 'sent-messages' %}true{% else %}false{% endif %}">
+            <i class="bi bi-chat-left-text-fill me-1"></i> Sent Messages
+            <span class="badge rounded-pill ms-1" style="background: rgba(255, 255, 255, 0.22); color: inherit; font-family: var(--font-mono);">{{ sent_messages_count }}</span>
+        </button>
+    </li>
+</ul>
+
+<div class="tab-content" id="studentDashboardTabContent">
+<div class="tab-pane fade {% if active_tab != 'sent-messages' %}show active{% endif %}" id="overview-pane" role="tabpanel" aria-labelledby="overview-tab">
+
 <!-- 4-Card Real Database KPI Metric Strip -->
 <div class="row g-3 mb-4">
     <div class="col-sm-6 col-xl-3">
@@ -367,4 +399,44 @@
     </div>
 </div>
 {% endif %}
+</div>
+
+<div class="tab-pane fade {% if active_tab == 'sent-messages' %}show active{% endif %}" id="sent-messages-pane" role="tabpanel" aria-labelledby="sent-messages-tab">
+    <div class="cs-panel p-4 mb-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <h5 class="fw-bold mb-1" style="color: var(--cs-text-title);">
+                    <i class="bi bi-chat-left-text-fill me-2" style="color: var(--cs-primary);"></i>Sent Messages ({{ sent_messages_count }})
+                </h5>
+                <span class="small" style="color: var(--cs-text-muted);">All messages submitted from your student account to CourseSphere instructors</span>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <a href="{% url 'student:sent_messages' %}" class="glass-pill-btn py-2 px-3 small">
+                    <i class="bi bi-arrows-fullscreen me-1"></i> Full Inbox
+                </a>
+                <a href="{% url 'student:contact_instructor' %}" class="glass-btn-primary py-2 px-4 small">
+                    <i class="bi bi-send-fill me-1"></i> Contact Instructor
+                </a>
+            </div>
+        </div>
+    </div>
+    {% include 'Student/includes/sent_messages_list.html' %}
+</div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const tabBtns = document.querySelectorAll('#studentDashboardTabs button[data-bs-toggle="tab"]');
+    tabBtns.forEach(function (btn) {
+        btn.addEventListener('shown.bs.tab', function () {
+            tabBtns.forEach(function (other) {
+                other.classList.remove('bg-primary', 'text-white', 'border-primary');
+            });
+            btn.classList.add('bg-primary', 'text-white', 'border-primary');
+        });
+    });
+});
+</script>
 {% endblock %}
